@@ -206,4 +206,60 @@ const lienzoCartelSalida = () => lienzo(512, 128, (g, w, h) => {
   g.fillText('SALIDA DE ARTISTAS', w / 2, h / 2 + 2);
 });
 
-export { azar, lienzo, textura, lienzoMadera, lienzoParquet, lienzoPapel, lienzoAlfombra, lienzoCartel, lienzoProyeccion, lienzoFondoCaja, lienzoCaraCaja, lienzoLadrillo, lienzoHormigon, lienzoTablas, lienzoTelon, lienzoPizarra, lienzoCartelSalida };
+/* Carteles del «Gran Final»: número de tirón + dibujo a color del objeto */
+const DIBUJOS = {
+  butaca(g, c) {
+    g.fillStyle = c;
+    g.beginPath(); g.moveTo(-120, 40); g.lineTo(-110, -150); g.quadraticCurveTo(0, -200, 110, -150); g.lineTo(120, 40); g.closePath(); g.fill();
+    g.fillStyle = '#8a0c1a';
+    g.fillRect(-150, -20, 50, 120); g.fillRect(100, -20, 50, 120);
+    g.fillStyle = c; g.fillRect(-130, 30, 260, 70);
+    g.fillStyle = '#e04050'; g.fillRect(-120, 34, 240, 18);
+    g.fillStyle = '#3a2010'; [-120, 105].forEach((x) => g.fillRect(x, 100, 16, 60));
+  },
+  lampara(g, c) {
+    const halo = g.createRadialGradient(0, 30, 10, 0, 30, 200); halo.addColorStop(0, 'rgba(255,230,150,.55)'); halo.addColorStop(1, 'rgba(255,230,150,0)');
+    g.fillStyle = halo; g.fillRect(-220, -170, 440, 400);
+    g.fillStyle = '#c9a24e'; g.fillRect(-90, 150, 180, 22); g.fillRect(-8, -30, 16, 182);
+    g.fillStyle = c; g.beginPath(); g.moveTo(-40, -150); g.lineTo(40, -150); g.lineTo(130, -20); g.lineTo(-130, -20); g.closePath(); g.fill();
+    g.fillStyle = '#7ef0a8'; g.fillRect(-130, -26, 260, 8);
+    g.fillStyle = '#fff6c8'; g.beginPath(); g.arc(0, -8, 22, 0, Math.PI); g.fill();
+  },
+  bailarina(g, c) {
+    g.fillStyle = '#c9a24e'; g.beginPath(); g.ellipse(0, 175, 110, 22, 0, 0, 7); g.fill();
+    g.strokeStyle = '#f3e1c8'; g.lineWidth = 12; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(-10, 60); g.lineTo(-20, 165); g.moveTo(10, 60); g.lineTo(60, 120); g.lineTo(20, 140); g.stroke();
+    g.beginPath(); g.moveTo(-30, -70); g.quadraticCurveTo(-90, -140, -40, -190); g.moveTo(30, -70); g.quadraticCurveTo(90, -140, 40, -190); g.stroke();
+    g.fillStyle = c; g.beginPath(); g.ellipse(0, 50, 150, 38, 0, 0, 7); g.fill();
+    g.fillStyle = '#ffc3d6'; g.beginPath(); g.ellipse(0, 40, 120, 24, 0, 0, 7); g.fill();
+    g.fillStyle = c; g.beginPath(); g.moveTo(-34, -80); g.lineTo(34, -80); g.lineTo(26, 40); g.lineTo(-26, 40); g.closePath(); g.fill();
+    g.fillStyle = '#f3e1c8'; g.beginPath(); g.arc(0, -118, 30, 0, 7); g.fill();
+    g.fillStyle = '#3a2010'; g.beginPath(); g.arc(0, -140, 18, 0, 7); g.fill();
+  },
+  vela(g, c) {
+    const halo = g.createRadialGradient(0, -110, 5, 0, -110, 170); halo.addColorStop(0, 'rgba(255,220,80,.7)'); halo.addColorStop(1, 'rgba(255,220,80,0)');
+    g.fillStyle = halo; g.fillRect(-200, -290, 400, 360);
+    g.fillStyle = '#c9a24e'; g.beginPath(); g.ellipse(0, 165, 120, 26, 0, 0, 7); g.fill(); g.fillRect(-20, 120, 40, 45);
+    g.fillStyle = c; g.fillRect(-42, -50, 84, 175);
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(-42, -50, 18, 175);
+    g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(24, -50, 18, 175);
+    g.strokeStyle = '#222'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, -50); g.lineTo(0, -72); g.stroke();
+    g.fillStyle = '#ffb020'; g.beginPath(); g.moveTo(0, -200); g.quadraticCurveTo(52, -110, 0, -66); g.quadraticCurveTo(-52, -110, 0, -200); g.fill();
+    g.fillStyle = '#fff4b0'; g.beginPath(); g.moveTo(0, -150); g.quadraticCurveTo(22, -100, 0, -76); g.quadraticCurveTo(-22, -100, 0, -150); g.fill();
+  },
+};
+const lienzoPosterFinal = (num, dibujo, color) => lienzo(512, 740, (g, w, h) => {
+  const fondo = g.createLinearGradient(0, 0, 0, h); fondo.addColorStop(0, '#15101f'); fondo.addColorStop(1, '#2a1424');
+  g.fillStyle = fondo; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#d9b66a'; g.lineWidth = 10; g.strokeRect(16, 16, w - 32, h - 32);
+  g.lineWidth = 2; g.strokeRect(32, 32, w - 64, h - 64);
+  g.fillStyle = '#d9b66a'; g.textAlign = 'center';
+  g.font = 'italic 30px Georgia'; g.fillText('Valtieri presenta', w / 2, 82);
+  g.font = 'bold 54px Georgia'; g.fillText('EL GRAN FINAL', w / 2, 142);
+  g.font = 'italic 24px Georgia'; g.fillText('— tirón —', w / 2, 186);
+  g.font = 'bold 92px Georgia'; g.fillText(num, w / 2, 276);
+  g.save(); g.translate(w / 2, 470); DIBUJOS[dibujo](g, color); g.restore();
+  g.fillStyle = '#d9b66a'; g.font = '22px Georgia'; g.fillText('Teatro Real · 1927', w / 2, h - 50);
+});
+
+export { azar, lienzo, textura, lienzoMadera, lienzoParquet, lienzoPapel, lienzoAlfombra, lienzoCartel, lienzoProyeccion, lienzoFondoCaja, lienzoCaraCaja, lienzoLadrillo, lienzoHormigon, lienzoTablas, lienzoTelon, lienzoPizarra, lienzoCartelSalida, lienzoPosterFinal };

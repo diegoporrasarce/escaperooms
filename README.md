@@ -86,5 +86,5 @@ Solución:
 6. Camerino: sentarse en la butaca → las manchas forman 4072. Taller: armario 4072 → varita.
 7. Taller: pizarra (☀ ★ ☾ desde bastidores) al revés → caja de la mujer partida: luna, estrella, sol → llave del escenario + guion.
 8. Camerino: llave en la puerta del escenario.
-9. Escenario: cuerdas roja (butaca), verde (lámpara del escritorio), rosa (bailarina), amarilla (velas) → sube el telón.
+9. Escenario: los carteles «El Gran Final» marcan cada tirón (I butaca roja y IV vela amarilla en el escenario, II lámpara verde en el taller, III bailarina rosa en el camerino) → cuerdas roja, verde, rosa, amarilla → sube el telón.
 10. Varita en el gabinete; barra en la palanca de la trampilla; entrar en el gabinete.

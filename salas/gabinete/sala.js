@@ -22,7 +22,7 @@
 import * as THREE from '../../js/vendor/three/three.module.js';
 import {
   azar, textura, lienzoMadera, lienzoParquet, lienzoPapel, lienzoAlfombra, lienzoCartel, lienzoProyeccion,
-  lienzoFondoCaja, lienzoCaraCaja, lienzoLadrillo, lienzoHormigon, lienzoTablas, lienzoTelon, lienzoPizarra, lienzoCartelSalida,
+  lienzoFondoCaja, lienzoCaraCaja, lienzoLadrillo, lienzoHormigon, lienzoTablas, lienzoTelon, lienzoPizarra, lienzoCartelSalida, lienzoPosterFinal,
 } from './texturas.js';
 
 const CODIGO = '4072';
@@ -50,6 +50,14 @@ const CUERDAS = [
   { id: 'verde', c: '#1f7a3a', t: '#fff', nombre: 'Verde' },
 ];
 const ORDEN_CUERDAS = ['rojo', 'verde', 'rosa', 'amarillo'];
+// Carteles del «Gran Final» repartidos por el teatro: tirón, dibujo y color
+const CARTELES = [
+  { num: 'I', dibujo: 'butaca', color: '#d0142c', sala: 'escenario', pos: [0.2, 1.9, -3.022], ry: Math.PI },
+  { num: 'II', dibujo: 'lampara', color: '#1fa84e', sala: 'taller', pos: [4.022, 1.75, -1.6], ry: Math.PI / 2 },
+  { num: 'III', dibujo: 'bailarina', color: '#f27fa6', sala: 'camerino', pos: [-2.4, 1.75, 2.985], ry: Math.PI },
+  { num: 'IV', dibujo: 'vela', color: '#ffcc1a', sala: 'escenario', pos: [-2.985, 1.85, -6.7], ry: Math.PI / 2 },
+];
+const imgCartel = (c) => lienzoPosterFinal(c.num, c.dibujo, c.color).toDataURL();
 
 const PUNTOS = {
   escalera: { pos: [3.05, 2.72, -1.25], mira: [3.85, 2.2, -1.95], suelo: [2.55, -0.95] },
@@ -672,9 +680,10 @@ function construirEscenario() {
   caja(0.06, 2.4, 2.2, M.madera, 7.96, 1.5, -5.2, tr);
   caja(0.12, 0.08, 2.2, M.hierro, 7.9, 2.65, -5.2, tr);
   CUERDAS.forEach((c, i) => {
-    const mat = new THREE.MeshStandardMaterial({ color: c.c, roughness: 0.85 });
+    const mat = new THREE.MeshStandardMaterial({ color: c.c, roughness: 0.7, emissive: c.c, emissiveIntensity: 0.35 });
     const z = -6.1 + i * 0.36;
-    cil(0.022, 0.022, 2.1, mat, 7.85, 1.6, z, tr, 8);
+    cil(0.032, 0.032, 2.1, mat, 7.85, 1.6, z, tr, 10);
+    caja(0.03, 0.16, 0.2, new THREE.MeshBasicMaterial({ color: c.c }), 7.9, 0.82, z, tr);
     const asa = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 8, 16), mat); asa.position.set(7.85, 0.5, z); asa.rotation.y = Math.PI / 2; tr.add(asa);
   });
   registrar(tr, 'tramoya', 'Cuerdas de la tramoya');
@@ -750,6 +759,17 @@ function construirEscenario() {
       caja(0.5, 0.55, 0.08, asiento, x, y + 0.6, z - 0.24, escena).castShadow = false;
     }
   }
+}
+
+function construirCarteles() {
+  CARTELES.forEach((c, i) => {
+    const g = new THREE.Group(); g.position.set(...c.pos); g.rotation.y = c.ry; escena.add(g);
+    caja(0.7, 1.0, 0.03, M.laton, 0, 0, 0, g);
+    const lam = plano(0.64, 0.925, new THREE.MeshStandardMaterial({ map: textura(lienzoPosterFinal(c.num, c.dibujo, c.color)), roughness: 0.7, emissive: '#ffffff', emissiveIntensity: 0.4 }), g);
+    lam.position.z = 0.017;
+    lam.material.emissiveMap = lam.material.map;
+    registrar(g, 'cartel' + i, 'Cartel: El Gran Final · ' + c.num);
+  });
 }
 
 /* ======================================================================
@@ -1013,6 +1033,7 @@ function montar(ctx) {
   construirCamerino();
   construirTaller();
   construirEscenario();
+  construirCarteles();
 
   // círculo dorado para subir a la escalera
   const anillo = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 40), new THREE.MeshBasicMaterial({ color: '#f0d48f', transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
@@ -1235,11 +1256,8 @@ const objetos = {
     icono: ico('<rect x="12" y="8" width="24" height="32" rx="2" fill="#e8dcc0"/><path d="M16 16h16M16 21h16M16 26h12M16 31h14" stroke="#7a6a4a" stroke-width="2"/>'),
     vista: () => `<div class="pergamino" style="text-align:left">
       <p style="text-align:center"><b>GRAN FINAL</b> — notas para el regidor</p>
-      <p><b>Cue 1.</b> Subir el telón. Cuatro tirones de la tramoya, en este orden:<br>
-      1.º el color del sillón desde el que se ve el truco;<br>
-      2.º el color de la luz con la que escribo mis cartas;<br>
-      3.º el color del vestido de la que baila cuando calla la música;<br>
-      4.º el color de la llama de mis velas.</p>
+      <p><b>Cue 1.</b> Subir el telón. Cuatro tirones de la tramoya: el color de cada tirón está en los
+      carteles del Gran Final (I, II, III y IV) que colgué por el teatro. Hay uno en cada sala.</p>
       <p><b>Cue 2.</b> Un toque de varita y el gabinete se abre.</p>
       <p><b>Cue 3.</b> La trampilla. (La palanca se rompió en el último ensayo: de momento uso la barra del tornillo de banco.)</p>
       <p style="text-align:right"><i>— V.</i></p></div>`,
@@ -1599,9 +1617,9 @@ const etapas = [
   {
     id: 'telon', hecho: (a) => a.flag('telon'), disponible: (a) => a.flag('puertaEscenario'),
     pistas: [
-      'Examina el guion del gran final: el telón se sube con cuatro cuerdas y cada una es el color de algo del camerino.',
-      'El sillón es la butaca; la luz con la que escribe es la lámpara del escritorio; la que baila es la bailarina de la caja de música; las velas, las de la lámpara del techo.',
-      'Roja, verde, rosa, amarilla.',
+      'Examina el guion del gran final: cada tirón tiene un cartel «El Gran Final» con su número.',
+      'Hay cuatro carteles: el I y el IV en el escenario, el II en el taller y el III en el camerino. Cada uno dibuja algo de un color.',
+      'I butaca roja, II lámpara verde, III bailarina rosa, IV vela amarilla: <b>roja, verde, rosa, amarilla</b>.',
     ],
   },
   {
@@ -1621,6 +1639,14 @@ const etapas = [
     pistas: ['¿Cómo desapareció Valtieri? Haz lo mismo que él.', 'Entra en el gabinete: púlsalo.'],
   },
 ];
+
+CARTELES.forEach((c, i) => {
+  hotspots['cartel' + i] = {
+    accion: (api) => api.abrir('El Gran Final · tirón ' + c.num,
+      `<img class="vista" style="max-width:300px;margin:0 auto 1rem;display:block" alt="Cartel del Gran Final, tirón ${c.num}" src="${imgCartel(c)}">` +
+      '<p class="descripcion">Un cartel de la gira de Valtieri. Bajo el número del tirón, un dibujo a todo color.</p>'),
+  };
+});
 
 window.SALA = {
   id: 'gabinete',
