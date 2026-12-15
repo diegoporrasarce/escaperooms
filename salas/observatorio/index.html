@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cerrojo</title>
+  <link rel="stylesheet" href="../../css/base.css">
+  <link rel="stylesheet" href="../../css/juego.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='12' r='7' fill='%23d9b66a'/%3E%3Cpath d='M12 16h8l2 13H10z' fill='%23d9b66a'/%3E%3C/svg%3E">
+</head>
+<body class="juego">
+
+<header class="barra">
+  <a class="volver" href="../../index.html">← <span>Salas</span></a>
+  <h1 data-titulo></h1>
+  <div class="herramientas">
+    <div class="reloj-juego" id="tiempo" title="Tiempo restante" aria-label="Tiempo restante">45:00</div>
+    <button class="btn-mini" id="btn-pista" type="button">💡 Pista <span class="badge" id="cont-pistas">0</span></button>
+    <button class="btn-mini" id="btn-sonido" type="button" aria-label="Silenciar">🔊</button>
+    <button class="btn-mini" id="btn-reiniciar" type="button" title="Reiniciar sala" aria-label="Reiniciar sala">↺</button>
+  </div>
+</header>
+
+<main class="zona">
+  <p class="girar">Gira el móvil para jugar más cómodo.</p>
+  <div id="escena"></div>
+  <div class="mensaje" id="mensaje" aria-live="polite"></div>
+  <div class="inventario">
+    <span class="etiqueta-inv">Inventario</span>
+    <div id="inv"></div>
+    <span id="inv-sel"></span>
+    <button class="btn-mini" id="btn-examinar" type="button" hidden>🔍 Examinar</button>
+  </div>
+</main>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+  <div class="panel">
+    <button class="cerrar" id="modal-cerrar" type="button" aria-label="Cerrar">✕</button>
+    <h2 id="modal-titulo"></h2>
+    <div id="modal-cuerpo"></div>
+  </div>
+</div>
+
+<div class="capa" id="intro" hidden>
+  <div class="panel">
+    <div class="subtitulo" id="intro-sub"></div>
+    <h2 data-titulo></h2>
+    <div id="intro-texto"></div>
+    <p class="ayuda">
+      <b>Cómo jugar:</b> pulsa los objetos de la sala para examinarlos. Lo que recojas irá a tu inventario:
+      selecciónalo y pulsa sobre algo de la sala para usarlo. Si te atascas, pide una pista.
+    </p>
+    <div class="acciones">
+      <button class="btn" id="intro-continuar" type="button" hidden>Continuar partida</button>
+      <button class="btn" id="intro-empezar" type="button">Empezar</button>
+    </div>
+  </div>
+</div>
+
+<div class="capa" id="final" hidden>
+  <div class="panel">
+    <div class="subtitulo" data-titulo></div>
+    <h2 id="final-titulo">¡Has escapado!</h2>
+    <div class="estrellas-final" id="final-estrellas"></div>
+    <div class="marcas">
+      <div><b id="final-tiempo">00:00</b><span>Tiempo</span></div>
+      <div><b id="final-pistas">0</b><span>Pistas</span></div>
+    </div>
+    <div id="final-texto"></div>
+    <div class="promo">
+      <p class="centrar" style="margin:0">¿Te has quedado con ganas de más? Descubre el resto de salas de Cerrojo.</p>
+    </div>
+    <div class="acciones">
+      <a class="btn" href="../../index.html#salas">Ver más salas</a>
+      <button class="btn sec" id="final-otra" type="button">Jugar otra vez</button>
+    </div>
+  </div>
+</div>
+
+<script src="../../js/sonido.js"></script>
+<script src="../../js/motor.js"></script>
+<script src="sala.js"></script>
+<script>Motor.iniciar(SALA);</script>
+</body>
+</html>

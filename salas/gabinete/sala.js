@@ -1,0 +1,1635 @@
+/*
+ * Sala premium 3D: El Gabinete del Ilusionista (tres habitaciones)
+ *
+ *   CAMERINO ── puerta derecha ──► TALLER (a oscuras)
+ *      │
+ *   puerta del fondo
+ *      ▼
+ *   ESCENARIO (telón cerrado)
+ *
+ * Cadena de puzles (con idas y vueltas):
+ *   [Camerino] escalera ─► manivela (encima de la estantería) ─► caja de música ─► cristal pintado
+ *   [Camerino] cristal ─► linterna mágica ─► proyección ♥ ♣ ♠ ♦ ─► candado de la puerta del taller
+ *   [Taller]   a oscuras: bolsillo del maniquí ─► llave pequeña
+ *   [Camerino] llave pequeña ─► baúl ─► caja rompecabezas (girarla, botón en la base) ─► fusible + «el público ve el truco desde su butaca»
+ *   [Taller]   fusible ─► cuadro eléctrico ─► luz: pizarra, armario, caja de la mujer partida, barra del tornillo de banco
+ *   [Camerino] sentarse en la butaca ─► las manchas forman 4072
+ *   [Taller]   armario 4072 ─► varita · caja partida (pizarra al revés: ☾ ★ ☀) ─► llave del escenario + guion
+ *   [Camerino] llave ─► puerta del escenario · el guion pide colores de cosas del camerino
+ *   [Escenario] cuerdas roja, verde, rosa, amarilla ─► sube el telón ─► gabinete imposible
+ *   [Escenario] varita ─► abre el gabinete · barra del taller ─► palanca de la trampilla ─► entrar en el gabinete y desaparecer
+ */
+import * as THREE from '../../js/vendor/three/three.module.js';
+import {
+  azar, textura, lienzoMadera, lienzoParquet, lienzoPapel, lienzoAlfombra, lienzoCartel, lienzoProyeccion,
+  lienzoFondoCaja, lienzoCaraCaja, lienzoLadrillo, lienzoHormigon, lienzoTablas, lienzoTelon, lienzoPizarra, lienzoCartelSalida,
+} from './texturas.js';
+
+const CODIGO = '4072';
+const PALOS = [
+  { id: 'picas', g: '♠︎', c: '#151515', nombre: 'Picas' },
+  { id: 'corazones', g: '♥︎', c: '#b3121f', nombre: 'Corazones' },
+  { id: 'treboles', g: '♣︎', c: '#151515', nombre: 'Tréboles' },
+  { id: 'diamantes', g: '♦︎', c: '#b3121f', nombre: 'Diamantes' },
+];
+const ORDEN_PALOS = ['corazones', 'treboles', 'picas', 'diamantes'];
+const SIMBOLOS = [
+  { id: 'sol', g: '☀︎', nombre: 'Sol' },
+  { id: 'estrella', g: '★', nombre: 'Estrella' },
+  { id: 'luna', g: '☾', nombre: 'Luna' },
+  { id: 'corona', g: '♛︎', nombre: 'Corona' },
+];
+const DIBUJO_PIZARRA = ['☀', '★', '☾'];          // como lo ve el mago, desde bastidores
+const ORDEN_SIERRA = ['luna', 'estrella', 'sol'];   // como lo ve el público
+const CUERDAS = [
+  { id: 'azul', c: '#1f4fa8', t: '#fff', nombre: 'Azul' },
+  { id: 'rosa', c: '#f2a0b8', t: '#2a0a14', nombre: 'Rosa' },
+  { id: 'blanco', c: '#e8e4d8', t: '#222', nombre: 'Blanca' },
+  { id: 'rojo', c: '#a3121f', t: '#fff', nombre: 'Roja' },
+  { id: 'amarillo', c: '#e8b830', t: '#2a1a00', nombre: 'Amarilla' },
+  { id: 'verde', c: '#1f7a3a', t: '#fff', nombre: 'Verde' },
+];
+const ORDEN_CUERDAS = ['rojo', 'verde', 'rosa', 'amarillo'];
+
+const PUNTOS = {
+  escalera: { pos: [3.05, 2.72, -1.25], mira: [3.85, 2.2, -1.95], suelo: [2.55, -0.95] },
+  butaca: { pos: [2.65, 1.12, 2.25], mira: [-1.6, 0, -1.6], suelo: [2.15, 0.5] },
+};
+const INICIO = { pos: [0, 1.6, 1.7], mira: [0, 1.45, -3] };
+
+/* ======================================================================
+ * Estado 3D compartido
+ * ==================================================================== */
+let ctxSala = null;           // { contenedor, activar, api, jugando }
+let escena, camara, renderer, raycaster;
+let yaw = 0, pitch = 0, puntoActual = 'libre';
+let animando = null;          // desplazamiento de cámara en curso
+const piezas = {};
+const marcadores = {};
+let hover = null;
+let etiqueta, btnBajar, mira, aviso;
+const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+const flag = (k) => !!(ctxSala && ctxSala.api.flag(k));
+
+function anguloHacia(desde, hacia) {
+  const d = v3(hacia).sub(v3(desde)).normalize();
+  return { yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(d.y) };
+}
+function aplicarCamara() {
+  const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+  camara.lookAt(camara.position.clone().add(dir));
+}
+
+/* ---------- Animaciones suaves de piezas (puertas, telón…) ---------- */
+const anims = new Map();
+let primerRender = true;
+function hacia(obj, prop, eje, valor) {
+  if (primerRender) { obj[prop][eje] = valor; return; }
+  if (Math.abs(obj[prop][eje] - valor) > 1e-3) anims.set(obj.uuid + prop + eje, { obj, prop, eje, valor });
+}
+function animarPiezas(dt) {
+  for (const [k, a] of anims) {
+    const actual = a.obj[a.prop][a.eje];
+    const paso = (a.valor - actual) * Math.min(1, dt * 3.2);
+    if (Math.abs(a.valor - actual) < 0.002) { a.obj[a.prop][a.eje] = a.valor; anims.delete(k); } else a.obj[a.prop][a.eje] = actual + paso;
+  }
+}
+
+/* ======================================================================
+ * Construcción
+ * ==================================================================== */
+const M = {};
+function texRep(canvas) {
+  const t = textura(canvas);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function materiales() {
+  M.madera = new THREE.MeshStandardMaterial({ map: textura(lienzoMadera('#6e4426', '#2b170a', 1)), roughness: 0.7 });
+  M.maderaOsc = new THREE.MeshStandardMaterial({ map: textura(lienzoMadera('#3a2214', '#120804', 2)), roughness: 0.75 });
+  M.laton = new THREE.MeshStandardMaterial({ color: '#c9a24e', metalness: 0.85, roughness: 0.32 });
+  M.hierro = new THREE.MeshStandardMaterial({ color: '#2b2b2e', metalness: 0.6, roughness: 0.5 });
+  M.terciopelo = new THREE.MeshStandardMaterial({ color: '#6e1420', roughness: 1 });
+  M.negro = new THREE.MeshStandardMaterial({ color: '#111114', roughness: 0.55 });
+  M.lacado = new THREE.MeshStandardMaterial({ color: '#0c0b10', roughness: 0.25, metalness: 0.2 });
+  M.blanco = new THREE.MeshStandardMaterial({ color: '#efe6cf', roughness: 0.8 });
+  M.papel = new THREE.MeshStandardMaterial({ map: texRep(lienzoPapel()), roughness: 0.95, shadowSide: THREE.DoubleSide });
+  M.ladrillo = new THREE.MeshStandardMaterial({ map: texRep(lienzoLadrillo()), roughness: 0.95, shadowSide: THREE.DoubleSide });
+  M.ladrilloOsc = new THREE.MeshStandardMaterial({ map: texRep(lienzoLadrillo()), color: '#55505e', roughness: 0.95, shadowSide: THREE.DoubleSide });
+  M.parquet = new THREE.MeshStandardMaterial({ map: texRep(lienzoParquet()), roughness: 0.6 });
+  M.hormigon = new THREE.MeshStandardMaterial({ map: texRep(lienzoHormigon()), roughness: 0.9 });
+  M.tablas = new THREE.MeshStandardMaterial({ map: texRep(lienzoTablas()), roughness: 0.8 });
+  M.techo = new THREE.MeshStandardMaterial({ color: '#1a1214', roughness: 1, shadowSide: THREE.DoubleSide });
+  M.techoTaller = new THREE.MeshStandardMaterial({ color: '#1c1a19', roughness: 1, shadowSide: THREE.DoubleSide });
+  M.techoNegro = new THREE.MeshStandardMaterial({ color: '#060508', roughness: 1, shadowSide: THREE.DoubleSide });
+  M.telon = new THREE.MeshStandardMaterial({ map: texRep(lienzoTelon()), roughness: 0.95, side: THREE.DoubleSide });
+  M.telon.map.repeat.set(5, 1);
+}
+
+function caja(w, h, d, mat, x, y, z, padre) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  padre.add(m); return m;
+}
+function cil(rt, rb, h, mat, x, y, z, padre, seg = 24) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  padre.add(m); return m;
+}
+function plano(w, h, mat, padre) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.receiveShadow = true; padre.add(m); return m;
+}
+// Plano con la textura repetida a escala real (metros por repetición)
+function planoUV(w, h, mat, escala) {
+  const g = new THREE.PlaneGeometry(w, h);
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / escala[0], uv.getY(i) * h / escala[1]);
+  const m = new THREE.Mesh(g, mat);
+  m.receiveShadow = true; m.castShadow = true;
+  return m;
+}
+function sueloTecho(x0, x1, z0, z1, y, mat, escala, techo) {
+  const p = planoUV(x1 - x0, z1 - z0, mat, escala);
+  p.rotation.x = techo ? Math.PI / 2 : -Math.PI / 2;
+  p.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+  escena.add(p);
+  return p;
+}
+
+/*
+ * Pared recta. eje 'x': va a lo largo de x en z = fijo; eje 'z': a lo largo de z en x = fijo.
+ * normal (+1/-1) indica hacia dónde mira (hacia el interior de la habitación).
+ * huecos: [{ c, w, h }] para las puertas.
+ */
+function muro(eje, fijo, a, b, normal, o) {
+  const yb = o.yBase || 0, alto = o.alto;
+  const huecos = (o.huecos || []).slice().sort((p, q) => p.c - q.c);
+  const tramos = [];
+  let p = a;
+  for (const h of huecos) { tramos.push([p, h.c - h.w / 2]); p = h.c + h.w / 2; }
+  tramos.push([p, b]);
+  const colocar = (m, centro, y) => {
+    if (eje === 'x') { m.position.set(centro, y, fijo); m.rotation.y = normal > 0 ? 0 : Math.PI; }
+    else { m.position.set(fijo, y, centro); m.rotation.y = normal > 0 ? Math.PI / 2 : -Math.PI / 2; }
+    escena.add(m);
+  };
+  const listón = (len, c, h, y, grosor, mat) => {
+    const d = fijo + normal * 0.02;
+    if (eje === 'x') caja(len, h, grosor, mat, c, y, d, escena);
+    else caja(grosor, h, len, mat, d, y, c, escena);
+  };
+  for (const [p0, p1] of tramos) {
+    if (p1 - p0 < 0.01) continue;
+    colocar(planoUV(p1 - p0, alto - yb, o.mat, o.escala), (p0 + p1) / 2, (yb + alto) / 2);
+    if (o.zocalo) {
+      const len = p1 - p0, c = (p0 + p1) / 2;
+      listón(len, c, 0.9, 0.45, 0.04, M.maderaOsc);
+      listón(len, c, 0.05, 0.92, 0.07, M.madera);
+      listón(len, c, 0.14, alto - 0.07, 0.1, M.maderaOsc);
+    }
+  }
+  for (const h of huecos) colocar(planoUV(h.w, alto - h.h, o.mat, o.escala), h.c, (h.h + alto) / 2);
+}
+
+/* ---------- Puertas entre habitaciones ---------- */
+function puertaEntre(eje, fijo, c, ancho, alto, id, nombre) {
+  const g = new THREE.Group(); escena.add(g);
+  const jamba = (pos) => (eje === 'x'
+    ? caja(0.1, alto + 0.1, 0.28, M.maderaOsc, pos, (alto + 0.1) / 2, fijo, g)
+    : caja(0.28, alto + 0.1, 0.1, M.maderaOsc, fijo, (alto + 0.1) / 2, pos, g));
+  jamba(c - ancho / 2 - 0.05); jamba(c + ancho / 2 + 0.05);
+  if (eje === 'x') caja(ancho + 0.2, 0.1, 0.28, M.maderaOsc, c, alto + 0.05, fijo, g);
+  else caja(0.28, 0.1, ancho + 0.2, M.maderaOsc, fijo, alto + 0.05, c, g);
+
+  const piv = new THREE.Group(); g.add(piv);
+  const hoja = new THREE.Group(); piv.add(hoja);
+  const w = ancho - 0.04, h = alto - 0.02;
+  if (eje === 'x') {
+    piv.position.set(c - ancho / 2, 0, fijo);
+    caja(w, h, 0.06, M.madera, w / 2 + 0.02, h / 2, 0, hoja);
+    for (const s of [-1, 1]) {
+      caja(w * 0.7, h * 0.32, 0.02, M.maderaOsc, w / 2, h * 0.72, s * 0.035, hoja);
+      caja(w * 0.7, h * 0.32, 0.02, M.maderaOsc, w / 2, h * 0.28, s * 0.035, hoja);
+      const pomo = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), M.laton); pomo.position.set(w - 0.1, 1.02, s * 0.08); hoja.add(pomo);
+    }
+  } else {
+    piv.position.set(fijo, 0, c - ancho / 2);
+    caja(0.06, h, w, M.madera, 0, h / 2, w / 2 + 0.02, hoja);
+    for (const s of [-1, 1]) {
+      caja(0.02, h * 0.32, w * 0.7, M.maderaOsc, s * 0.035, h * 0.72, w / 2, hoja);
+      caja(0.02, h * 0.32, w * 0.7, M.maderaOsc, s * 0.035, h * 0.28, w / 2, hoja);
+      const pomo = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), M.laton); pomo.position.set(s * 0.08, 1.02, w - 0.1); hoja.add(pomo);
+    }
+  }
+  registrar(hoja, id, nombre);
+  return { piv, hoja };
+}
+
+/* ---------- Hotspots ---------- */
+const hotspotsMalla = [];
+function registrar(grupo, id, nombre) {
+  grupo.userData.hotspot = id;
+  grupo.userData.nombre = nombre;
+  grupo.userData.mallas = [];
+  grupo.traverse((o) => {
+    if (o.isMesh && o.material && o.material.emissive) {
+      o.material = o.material.clone();
+      o.userData.emisivo = o.material.emissive.clone();
+      grupo.userData.mallas.push(o);
+    }
+  });
+  hotspotsMalla.push(grupo);
+  return grupo;
+}
+function resaltar(grupo, on) {
+  if (!grupo || !grupo.userData.mallas) return;
+  grupo.userData.mallas.forEach((m) => {
+    if (on) m.material.emissive.setRGB(0.16, 0.11, 0.03); else m.material.emissive.copy(m.userData.emisivo);
+  });
+}
+
+/* ======================================================================
+ * Habitación 1: el camerino (x -4..4, z -3..3)
+ * ==================================================================== */
+function construirCamerino() {
+  sueloTecho(-4, 4, -3, 3, 0, M.parquet, [2.67, 2.67]);
+  sueloTecho(-4, 4, -3, 3, 3.2, M.techo, [8, 6], true);
+  const pared = { alto: 3.2, mat: M.papel, escala: [0.8, 0.8], zocalo: true };
+  muro('x', -3, -4, 4, 1, { ...pared, huecos: [{ c: 2.6, w: 1.3, h: 2.3 }] });
+  muro('x', 3, -4, 4, -1, pared);
+  muro('z', -4, -3, 3, 1, pared);
+  muro('z', 4, -3, 3, -1, { ...pared, huecos: [{ c: 0.3, w: 1.3, h: 2.3 }] });
+  const alfombra = plano(3.4, 2.3, new THREE.MeshStandardMaterial({ map: textura(lienzoAlfombra()), roughness: 1 }), escena);
+  alfombra.rotation.x = -Math.PI / 2; alfombra.position.set(0, 0.006, 0.3);
+
+  // lámpara de techo
+  const g = new THREE.Group(); g.position.set(0, 2.72, 0.2); escena.add(g);
+  cil(0.006, 0.006, 0.48, M.hierro, 0, 0.24, 0, g, 6);
+  const aro = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.02, 8, 40), M.laton); aro.rotation.x = Math.PI / 2; g.add(aro);
+  const llamaMat = new THREE.MeshBasicMaterial({ color: '#ffcf4a' });
+  piezas.llamas = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2, x = Math.cos(a) * 0.34, z = Math.sin(a) * 0.34;
+    cil(0.018, 0.018, 0.12, M.blanco, x, 0.07, z, g, 10);
+    const llama = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), llamaMat);
+    llama.scale.y = 1.8; llama.position.set(x, 0.15, z); g.add(llama); piezas.llamas.push(llama);
+  }
+  const luz = new THREE.PointLight('#ffb86b', 26, 14, 1.6);
+  luz.position.set(0, 2.72, 0.2); luz.castShadow = true;
+  luz.shadow.mapSize.set(1024, 1024); luz.shadow.bias = -0.002; luz.shadow.radius = 4;
+  escena.add(luz); piezas.luzTecho = luz;
+
+  construirEscritorio();
+  construirEstanteria();
+  construirButaca();
+  construirBaul();
+  construirChistera();
+  construirCartelYEspejo();
+  construirAnamorfosis();
+
+  // puertas
+  piezas.puertaTaller = puertaEntre('z', 4, 0.3, 1.3, 2.3, 'puertaTaller', 'Puerta del taller');
+  caja(0.05, 0.13, 0.1, M.laton, -0.06, 1.05, 1.08, piezas.puertaTaller.hoja); // candado de palos (lado del camerino)
+  piezas.puertaEscenario = puertaEntre('x', -3, 2.6, 1.3, 2.3, 'puertaEscenario', 'Puerta del escenario');
+  caja(0.08, 0.16, 0.02, M.laton, 1.12, 0.95, 0.045, piezas.puertaEscenario.hoja); // cerradura grande
+}
+
+function construirEscritorio() {
+  const g = new THREE.Group(); g.position.set(-3.55, 0, 0); escena.add(g);
+  caja(0.85, 0.05, 1.7, M.madera, 0, 0.76, 0, g);
+  caja(0.8, 0.73, 0.45, M.maderaOsc, 0, 0.365, 0.62, g);
+  caja(0.8, 0.73, 0.45, M.maderaOsc, 0, 0.365, -0.62, g);
+  for (const z of [0.62, -0.62]) for (const y of [0.18, 0.42, 0.62]) caja(0.02, 0.012, 0.08, M.laton, 0.41, y, z, g);
+  const papel = new THREE.MeshStandardMaterial({ color: '#e8dcc0', roughness: 0.9 });
+  caja(0.22, 0.004, 0.3, papel, 0.12, 0.787, 0.28, g).rotation.y = 0.3;
+  caja(0.2, 0.004, 0.28, papel, 0.05, 0.79, 0.4, g).rotation.y = -0.2;
+  caja(0.2, 0.06, 0.28, M.terciopelo, -0.15, 0.815, -0.6, g);
+  caja(0.19, 0.05, 0.26, new THREE.MeshStandardMaterial({ color: '#1f3a5a', roughness: 0.8 }), -0.15, 0.87, -0.6, g);
+  cil(0.07, 0.08, 0.02, M.laton, -0.2, 0.795, 0.62, g);
+  cil(0.01, 0.01, 0.36, M.laton, -0.2, 0.98, 0.62, g, 8);
+  const pantalla = cil(0.05, 0.13, 0.12, new THREE.MeshStandardMaterial({ color: '#1f6a3a', roughness: 0.5, emissive: '#0c3a18' }), -0.2, 1.16, 0.62, g);
+  pantalla.castShadow = false;
+  const luz = new THREE.PointLight('#ffc477', 2.2, 3.5, 1.8); luz.position.set(-3.75, 1.08, 0.62); escena.add(luz);
+  registrar(g, 'escritorio', 'Escritorio');
+
+  // linterna mágica
+  const l = new THREE.Group(); l.position.set(-3.42, 0.785, -0.12); escena.add(l);
+  caja(0.26, 0.24, 0.22, new THREE.MeshStandardMaterial({ color: '#3a2a20', metalness: 0.5, roughness: 0.5 }), 0, 0.12, 0, l);
+  cil(0.05, 0.05, 0.12, M.laton, 0, 0.3, 0, l, 16);
+  cil(0.065, 0.065, 0.03, M.laton, 0, 0.37, 0, l, 16);
+  const tubo = cil(0.05, 0.06, 0.18, M.laton, 0.21, 0.14, 0, l, 20); tubo.rotation.z = Math.PI / 2;
+  const lente = new THREE.Mesh(new THREE.CircleGeometry(0.048, 24), new THREE.MeshStandardMaterial({ color: '#334', emissive: '#000', roughness: 0.1 }));
+  lente.position.set(0.301, 0.14, 0); lente.rotation.y = Math.PI / 2; l.add(lente); piezas.lente = lente;
+  caja(0.02, 0.1, 0.16, M.negro, -0.06, 0.14, 0, l);
+  [[-0.1, -0.08], [0.1, -0.08], [-0.1, 0.08], [0.1, 0.08]].forEach(([x, z]) => cil(0.012, 0.012, 0.03, M.laton, x, -0.002, z, l, 8));
+  registrar(l, 'linterna', 'Linterna mágica');
+
+  // proyección en la pared derecha (junto a la puerta del taller)
+  const imgMat = new THREE.MeshBasicMaterial({ map: textura(lienzoProyeccion()), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 });
+  const img = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.02), imgMat);
+  img.position.set(3.975, 1.6, 1.75); img.rotation.y = -Math.PI / 2;
+  const pg = new THREE.Group(); pg.add(img); escena.add(pg);
+  const ori = new THREE.Vector3(-3.12, 0.925, -0.12);
+  const esquinas = [[-0.7, 0.51], [0.7, 0.51], [0.7, -0.51], [-0.7, -0.51]].map(([dz, dy]) => new THREE.Vector3(3.97, 1.6 + dy, 1.75 + dz));
+  const pos = [];
+  for (let i = 0; i < 4; i++) { const a = esquinas[i], b = esquinas[(i + 1) % 4]; pos.push(ori.x, ori.y, ori.z, a.x, a.y, a.z, b.x, b.y, b.z); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const haz = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ffe8b0', transparent: true, opacity: 0.04, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  haz.raycast = () => {}; pg.add(haz);
+  registrar(pg, 'proyeccion', 'Imagen proyectada');
+  piezas.proyeccion = pg;
+}
+
+function construirEstanteria() {
+  const g = new THREE.Group(); escena.add(g);
+  const x = 3.8, z0 = -1.6;
+  caja(0.4, 2.2, 0.04, M.maderaOsc, x, 1.1, z0 - 0.78, g);
+  caja(0.4, 2.2, 0.04, M.maderaOsc, x, 1.1, z0 + 0.78, g);
+  caja(0.02, 2.2, 1.6, M.maderaOsc, 3.99, 1.1, z0, g);
+  [0.03, 0.5, 0.95, 1.4, 1.85, 2.2].forEach((y) => caja(0.4, 0.03, 1.56, M.madera, x, y, z0, g));
+  caja(0.03, 0.15, 1.66, M.maderaOsc, 3.59, 2.28, z0, g);
+  const r = azar(77);
+  const colores = ['#6e1420', '#1f3a5a', '#2f5a3a', '#5a3a1a', '#3a2a4a', '#7a5a2a', '#222'];
+  [0.045, 0.515, 0.965, 1.415, 1.865].forEach((base, fila) => {
+    let z = z0 - 0.74;
+    while (z < z0 + 0.72) {
+      const t = 0.03 + r() * 0.04;
+      if (fila === 3 && z > -1.28 && z < -0.86) { z += 0.02; continue; }
+      if (r() < 0.08) { z += 0.06; continue; }
+      const h = 0.22 + r() * 0.16;
+      const m = new THREE.MeshStandardMaterial({ color: colores[Math.floor(r() * colores.length)], roughness: 0.8 });
+      const libro = caja(0.26 + r() * 0.06, h, t, m, x + 0.02, base + h / 2, z + t / 2, g);
+      if (r() < 0.15) libro.rotation.x = (r() - 0.5) * 0.25;
+      z += t + 0.003;
+    }
+  });
+  registrar(g, 'estanteria', 'Estantería');
+
+  const mv = new THREE.Group(); mv.position.set(3.84, 2.225, -1.95); escena.add(mv);
+  const eje = cil(0.008, 0.008, 0.16, M.laton, 0, 0.008, 0, mv, 10); eje.rotation.x = Math.PI / 2;
+  caja(0.012, 0.012, 0.09, M.laton, 0, 0.008, 0.125, mv).rotation.y = Math.PI / 2;
+  const asa = cil(0.012, 0.012, 0.05, M.madera, 0.045, 0.02, 0.08, mv, 10); asa.rotation.z = Math.PI / 2;
+  const polvo = plano(0.36, 0.5, new THREE.MeshStandardMaterial({ color: '#6a5a48', transparent: true, opacity: 0.35, roughness: 1 }), escena);
+  polvo.rotation.x = -Math.PI / 2; polvo.position.set(3.82, 2.217, -1.7);
+  registrar(mv, 'manivela', 'Manivela');
+  piezas.manivela = mv;
+
+  // escalera de biblioteca
+  const es = new THREE.Group(); escena.add(es);
+  const ang = Math.atan2(0.42, 2.25), largo = Math.hypot(0.42, 2.25);
+  for (const z of [-1.47, -1.03]) { const riel = cil(0.022, 0.022, largo, M.madera, 3.35, (largo / 2) * Math.cos(ang), z, es, 10); riel.rotation.z = -ang; }
+  for (let i = 1; i < 8; i++) {
+    const t = i / 8;
+    const pelda = cil(0.015, 0.015, 0.44, M.madera, 3.14 + 0.42 * t, 2.25 * t, -1.25, es, 8);
+    pelda.rotation.x = Math.PI / 2;
+  }
+  registrar(es, 'escalera', 'Escalera de biblioteca');
+
+  // caja de música
+  const cm = new THREE.Group(); cm.position.set(3.76, 1.415, -1.07); escena.add(cm);
+  const madClara = new THREE.MeshStandardMaterial({ map: textura(lienzoMadera('#a8723e', '#4a2a10', 9)), roughness: 0.5 });
+  caja(0.17, 0.1, 0.24, madClara, 0, 0.05, 0, cm);
+  caja(0.175, 0.012, 0.245, M.laton, 0, 0.1, 0, cm);
+  const bisagra = new THREE.Group(); bisagra.position.set(0.085, 0.106, 0); cm.add(bisagra);
+  caja(0.17, 0.02, 0.24, madClara, -0.085, 0.01, 0, bisagra);
+  piezas.tapaMusica = bisagra;
+  const bailarina = new THREE.Group(); bailarina.position.set(0, 0.11, 0); cm.add(bailarina);
+  cil(0.025, 0.025, 0.006, M.laton, 0, 0, 0, bailarina, 16);
+  const vestido = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.04, 16), new THREE.MeshStandardMaterial({ color: '#f2a0b8', roughness: 0.6 })); vestido.position.y = 0.025; bailarina.add(vestido);
+  cil(0.004, 0.004, 0.03, M.blanco, 0, 0.055, 0, bailarina, 6);
+  const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.007, 10, 10), M.blanco); cabeza.position.y = 0.075; bailarina.add(cabeza);
+  bailarina.visible = false; piezas.bailarina = bailarina;
+  const agujero = new THREE.Mesh(new THREE.CircleGeometry(0.008, 12), M.negro); agujero.position.set(0, 0.05, 0.1205); cm.add(agujero);
+  registrar(cm, 'cajaMusica', 'Caja de música');
+}
+
+function construirButaca() {
+  const g = new THREE.Group();
+  const p = PUNTOS.butaca;
+  g.position.set(p.pos[0], 0, p.pos[2]);
+  const d = v3(p.mira).sub(v3(p.pos));
+  g.rotation.y = Math.atan2(-d.x, -d.z);
+  escena.add(g);
+  caja(0.82, 0.2, 0.76, M.terciopelo, 0, 0.42, 0, g);
+  caja(0.82, 0.8, 0.18, M.terciopelo, 0, 0.88, 0.32, g);
+  caja(0.14, 0.32, 0.76, M.terciopelo, -0.41, 0.6, 0, g);
+  caja(0.14, 0.32, 0.76, M.terciopelo, 0.41, 0.6, 0, g);
+  [[-0.35, -0.3], [0.35, -0.3], [-0.35, 0.3], [0.35, 0.3]].forEach(([x, z]) => cil(0.03, 0.02, 0.32, M.maderaOsc, x, 0.16, z, g, 8));
+  registrar(g, 'butaca', 'Butaca');
+}
+
+function construirBaul() {
+  const g = new THREE.Group(); g.position.set(-3.05, 0, 2.3); g.rotation.y = Math.PI / 2; escena.add(g);
+  caja(1.0, 0.5, 0.6, M.maderaOsc, 0, 0.25, 0, g);
+  [-0.35, 0.35].forEach((x) => caja(0.06, 0.51, 0.61, M.laton, x, 0.25, 0, g));
+  const bis = new THREE.Group(); bis.position.set(0, 0.5, -0.3); g.add(bis);
+  caja(1.02, 0.12, 0.62, M.maderaOsc, 0, 0.06, 0.31, bis);
+  [-0.35, 0.35].forEach((x) => caja(0.06, 0.125, 0.625, M.laton, x, 0.06, 0.31, bis));
+  piezas.tapaBaul = bis;
+  piezas.candado = caja(0.07, 0.08, 0.03, M.laton, 0, 0.44, 0.32, g);
+  caja(0.9, 0.02, 0.5, M.terciopelo, 0, 0.12, 0, g);
+  const cr = new THREE.Group(); cr.position.set(0, 0.2, 0); g.add(cr);
+  caja(0.24, 0.14, 0.16, new THREE.MeshStandardMaterial({ map: textura(lienzoMadera('#6b3f22', '#2a160a', 31)), roughness: 0.55 }), 0, 0, 0, cr);
+  piezas.cajaEnBaul = cr;
+  registrar(g, 'baul', 'Baúl de mago');
+}
+
+function construirChistera() {
+  const g = new THREE.Group(); g.position.set(0.7, 0, -2.4); escena.add(g);
+  cil(0.32, 0.32, 0.03, M.maderaOsc, 0, 0.72, 0, g, 32);
+  cil(0.04, 0.05, 0.7, M.maderaOsc, 0, 0.36, 0, g, 12);
+  cil(0.22, 0.25, 0.03, M.maderaOsc, 0, 0.015, 0, g, 24);
+  cil(0.2, 0.2, 0.01, M.negro, 0, 0.74, 0, g, 32);
+  cil(0.11, 0.115, 0.19, M.negro, 0, 0.84, 0, g, 32);
+  cil(0.116, 0.116, 0.035, M.terciopelo, 0, 0.765, 0, g, 32);
+  const varita = cil(0.008, 0.008, 0.34, M.negro, 0.18, 0.745, 0.1, g, 8); varita.rotation.z = Math.PI / 2; varita.rotation.y = 0.5;
+  registrar(g, 'chistera', 'Chistera');
+}
+
+function construirCartelYEspejo() {
+  const cg = new THREE.Group(); cg.position.set(-0.6, 1.78, -2.97); escena.add(cg);
+  caja(0.98, 1.38, 0.04, M.laton, 0, 0, 0, cg);
+  const c = plano(0.9, 1.3, new THREE.MeshStandardMaterial({ map: textura(lienzoCartel()), roughness: 0.8 }), cg); c.position.z = 0.021;
+  registrar(cg, 'cartel', 'Cartel');
+
+  const eg = new THREE.Group(); eg.position.set(0, 1.65, 2.97); eg.rotation.y = Math.PI; escena.add(eg);
+  caja(1.0, 1.6, 0.05, M.laton, 0, 0, 0, eg);
+  const espejo = plano(0.88, 1.48, new THREE.MeshStandardMaterial({ color: '#c8d4dc', metalness: 1, roughness: 0.06 }), eg);
+  espejo.position.z = 0.027; piezas.espejo = espejo;
+  registrar(eg, 'espejo', 'Espejo');
+}
+
+/* ---------- Anamorfosis: el código solo se lee desde la butaca ---------- */
+const TRAZOS = {
+  4: [[[0.72, 0], [0.72, 1], [0, 0.32], [1, 0.32]]],
+  0: [Array.from({ length: 33 }, (_, i) => [0.5 + 0.5 * Math.cos((i / 32) * Math.PI * 2), 0.5 + 0.5 * Math.sin((i / 32) * Math.PI * 2)])],
+  7: [[[0, 1], [1, 1], [0.36, 0]]],
+  2: [[[0.02, 0.76], [0.14, 0.94], [0.5, 1], [0.86, 0.94], [0.98, 0.74], [0.88, 0.52], [0, 0], [1, 0]]],
+};
+function impacto(E, d) {
+  let mejor = null;
+  const prueba = (t, n) => { if (t > 0.1 && (!mejor || t < mejor.t)) mejor = { t, n }; };
+  if (d.y < 0) prueba((0.01 - E.y) / d.y, new THREE.Vector3(0, 1, 0));
+  for (const [eje, base, n] of [['z', -3, new THREE.Vector3(0, 0, 1)], ['x', -4, new THREE.Vector3(1, 0, 0)]]) {
+    if (d[eje] >= 0) continue;
+    for (const [off, yMin, yMax] of [[0.043, 0, 0.92], [0.003, 0.92, 3.2]]) {
+      const t = (base + off - E[eje]) / d[eje];
+      const y = E.y + d.y * t;
+      if (y >= yMin && y <= yMax) prueba(t, n);
+    }
+  }
+  if (!mejor) return null;
+  const p = E.clone().addScaledVector(d, mejor.t);
+  if (p.x < -4.01 || p.x > 4 || p.z < -3.01 || p.z > 3 || p.y < -0.01) return null;
+  return { p, n: mejor.n, dist: mejor.t };
+}
+function construirAnamorfosis() {
+  const E = v3(PUNTOS.butaca.pos);
+  const f = v3(PUNTOS.butaca.mira).sub(E).normalize();
+  const r = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize();
+  const u = new THREE.Vector3().crossVectors(r, f).normalize();
+  const W = 0.07, H = 0.13, G = 0.032;
+  const total = CODIGO.length * W + (CODIGO.length - 1) * G;
+  const manchas = [];
+  [...CODIGO].forEach((dig, i) => {
+    const x0 = -total / 2 + i * (W + G);
+    for (const trazo of TRAZOS[dig]) {
+      for (let k = 0; k < trazo.length - 1; k++) {
+        const [ax, ay] = trazo[k], [bx, by] = trazo[k + 1];
+        const pasos = Math.max(2, Math.ceil(Math.hypot((bx - ax) * W, (by - ay) * H) / 0.0035));
+        for (let s = 0; s <= pasos; s++) {
+          const px = ax + (bx - ax) * (s / pasos), py = ay + (by - ay) * (s / pasos);
+          const dir = f.clone().addScaledVector(r, x0 + px * W).addScaledVector(u, -H / 2 + py * H).normalize();
+          const h = impacto(E, dir);
+          if (h) manchas.push({ ...h, rad: h.dist * 0.0085 });
+        }
+      }
+    }
+  });
+  const rr = azar(404);
+  for (let i = 0; i < 260; i++) {
+    const dir = f.clone().addScaledVector(r, (rr() - 0.5) * 0.62).addScaledVector(u, (rr() - 0.5) * 0.34).normalize();
+    const h = impacto(E, dir);
+    if (h) manchas.push({ ...h, rad: h.dist * (0.002 + rr() * 0.006) });
+  }
+  const mat = new THREE.MeshStandardMaterial({ color: '#e8c06a', emissive: '#4a3208', roughness: 0.55, metalness: 0.2 });
+  const im = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14), mat, manchas.length);
+  const q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), z = new THREE.Vector3(0, 0, 1);
+  manchas.forEach((mc, i) => {
+    q.setFromUnitVectors(z, mc.n);
+    m4.compose(mc.p.clone().addScaledVector(mc.n, 0.002), q, new THREE.Vector3(mc.rad, mc.rad, 1));
+    im.setMatrixAt(i, m4);
+  });
+  im.instanceMatrix.needsUpdate = true;
+  im.raycast = () => {};
+  escena.add(im);
+}
+
+/* ======================================================================
+ * Habitación 2: el taller (x 4..10, z -3..3)
+ * ==================================================================== */
+function construirTaller() {
+  sueloTecho(4, 10, -3, 3, 0, M.hormigon, [2, 2]);
+  sueloTecho(4, 10, -3, 3, 3.0, M.techoTaller, [6, 6], true);
+  const pared = { alto: 3.0, mat: M.ladrillo, escala: [1.6, 1.6] };
+  muro('x', -3, 4, 10, 1, pared);
+  muro('x', 3, 4, 10, -1, pared);
+  muro('z', 10, -3, 3, -1, pared);
+  muro('z', 4, -3, 3, 1, { ...pared, huecos: [{ c: 0.3, w: 1.3, h: 2.3 }] });
+
+  // luces: emergencia (roja, débil) y lámpara colgante (apagada hasta poner el fusible)
+  const emerg = new THREE.PointLight('#ff3a2a', 1.6, 6, 2); emerg.position.set(9.55, 2.5, -2.6); escena.add(emerg);
+  const bombillaR = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), new THREE.MeshBasicMaterial({ color: '#ff5040' }));
+  bombillaR.position.copy(emerg.position); escena.add(bombillaR);
+  piezas.emergencia = emerg;
+  cil(0.005, 0.005, 0.4, M.hierro, 7, 2.8, 0, escena, 6);
+  const tulipa = cil(0.04, 0.22, 0.14, M.hierro, 7, 2.55, 0, escena, 20); tulipa.castShadow = false;
+  piezas.bombilla = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 12), new THREE.MeshBasicMaterial({ color: '#3a3328' }));
+  piezas.bombilla.position.set(7, 2.46, 0); escena.add(piezas.bombilla);
+  const relleno = new THREE.PointLight('#ffd9a0', 0, 7, 1.6); relleno.position.set(7.5, 2.3, 0); escena.add(relleno); piezas.rellenoTaller = relleno;
+  const foco = new THREE.SpotLight('#ffd9a0', 0, 12, 1.45, 0.7, 1.3);
+  foco.position.set(7, 2.44, 0); foco.target.position.set(7, 0, 0);
+  foco.castShadow = true; foco.shadow.mapSize.set(512, 512); foco.shadow.bias = -0.002;
+  escena.add(foco, foco.target); piezas.focoTaller = foco;
+
+  // banco de trabajo con tornillo
+  const b = new THREE.Group(); b.position.set(7, 0, -2.6); escena.add(b);
+  caja(3.0, 0.08, 0.8, M.madera, 0, 0.9, 0, b);
+  [[-1.4, -0.32], [1.4, -0.32], [-1.4, 0.32], [1.4, 0.32]].forEach(([x, z]) => caja(0.08, 0.86, 0.08, M.maderaOsc, x, 0.43, z, b));
+  caja(2.9, 0.04, 0.7, M.maderaOsc, 0, 0.25, 0, b);
+  caja(0.3, 0.04, 0.08, M.hierro, -0.6, 0.96, 0.1, b); // martillo
+  cil(0.015, 0.015, 0.3, M.madera, -0.55, 0.955, 0.2, b, 8).rotation.z = Math.PI / 2;
+  caja(0.5, 0.01, 0.12, M.hierro, 0.2, 0.945, -0.1, b).rotation.y = 0.2; // serrucho
+  caja(0.2, 0.15, 0.25, M.hierro, 1.25, 1.02, 0.28, b); // tornillo de banco
+  caja(0.2, 0.12, 0.06, M.hierro, 1.25, 1.02, 0.44, b);
+  const barra = new THREE.Group(); barra.position.set(1.25, 1.0, 0.5); b.add(barra);
+  const eje = cil(0.012, 0.012, 0.46, M.hierro, 0, 0, 0, barra, 10); eje.rotation.z = Math.PI / 2;
+  [-0.23, 0.23].forEach((x) => { const bola = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 10), M.hierro); bola.position.x = x; barra.add(bola); });
+  piezas.barraTornillo = barra;
+  registrar(b, 'banco', 'Banco de trabajo');
+
+  // pizarra
+  const pz = new THREE.Group(); escena.add(pz);
+  caja(0.04, 1.6, 2.6, M.madera, 9.97, 1.75, 0, pz);
+  const tabla = plano(2.4, 1.5, new THREE.MeshStandardMaterial({ map: textura(lienzoPizarra(DIBUJO_PIZARRA)), roughness: 0.9 }), pz);
+  tabla.position.set(9.945, 1.75, 0); tabla.rotation.y = -Math.PI / 2;
+  registrar(pz, 'pizarra', 'Pizarra');
+
+  // cuadro eléctrico (pared sur, junto a la puerta)
+  const cu = new THREE.Group(); cu.position.set(5.2, 1.5, 2.93); escena.add(cu);
+  caja(0.55, 0.75, 0.12, M.hierro, 0, 0, 0, cu);
+  caja(0.5, 0.7, 0.02, new THREE.MeshStandardMaterial({ color: '#3a3a3e', metalness: 0.5, roughness: 0.5 }), -0.1, 0, -0.16, cu).rotation.y = 0.5;
+  [-0.15, 0, 0.15].forEach((x, i) => {
+    caja(0.07, 0.16, 0.03, M.negro, x, 0.1, -0.06, cu);
+    const f = cil(0.022, 0.022, 0.12, new THREE.MeshStandardMaterial({ color: '#d8cfb8', roughness: 0.4 }), x, 0.1, -0.08, cu, 10);
+    if (i === 1) piezas.fusibleCuadro = f;
+  });
+  const rayo = plano(0.12, 0.12, new THREE.MeshBasicMaterial({ color: '#e8c040' }), cu); rayo.position.set(0, -0.22, -0.062); rayo.rotation.y = Math.PI;
+  registrar(cu, 'cuadro', 'Cuadro eléctrico');
+
+  // armario de atrezo con candado
+  const ar = new THREE.Group(); ar.position.set(9.67, 0, 2.25); escena.add(ar);
+  caja(0.62, 2.2, 1.4, M.maderaOsc, 0, 1.1, 0, ar);
+  const hojas = [];
+  for (const s of [-1, 1]) {
+    const pv = new THREE.Group(); pv.position.set(-0.32, 0, s * 0.69); ar.add(pv);
+    caja(0.03, 2.08, 0.68, M.madera, 0, 1.1, -s * 0.34, pv);
+    caja(0.02, 0.14, 0.03, M.laton, -0.03, 1.1, -s * 0.62, pv);
+    hojas.push(pv);
+  }
+  piezas.hojasArmario = hojas;
+  piezas.candadoArmario = caja(0.05, 0.12, 0.1, M.laton, -0.37, 1.1, 0, ar);
+  registrar(ar, 'armario', 'Armario de atrezo');
+
+  // caja de la mujer partida
+  const sg = new THREE.Group(); sg.position.set(7, 0, 0.8); escena.add(sg);
+  for (const x of [-0.75, 0.75]) { caja(0.08, 0.8, 0.5, M.maderaOsc, x, 0.4, 0, sg); }
+  const segMat = [new THREE.MeshStandardMaterial({ color: '#141018', roughness: 0.4 }), new THREE.MeshStandardMaterial({ color: '#7a0f1c', roughness: 0.4 })];
+  [-0.67, 0, 0.67].forEach((x, i) => {
+    caja(0.64, 0.55, 0.6, segMat[i % 2], x, 1.08, 0, sg);
+    caja(0.66, 0.03, 0.62, M.laton, x, 1.37, 0, sg);
+  });
+  const tapa = new THREE.Group(); tapa.position.set(0, 1.385, -0.3); sg.add(tapa);
+  caja(0.62, 0.03, 0.6, segMat[1], 0, 0.015, 0.3, tapa);
+  piezas.tapaSierra = tapa;
+  const cab = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), M.blanco); cab.position.set(-1.1, 1.1, 0); sg.add(cab);
+  caja(0.22, 0.08, 0.1, M.negro, 1.12, 1.05, -0.1, sg); caja(0.22, 0.08, 0.1, M.negro, 1.12, 1.05, 0.1, sg);
+  const est = new THREE.MeshBasicMaterial({ color: '#d9b66a' });
+  [-0.67, 0, 0.67].forEach((x) => { for (const z of [-0.305, 0.305]) { const e = new THREE.Mesh(new THREE.CircleGeometry(0.05, 5), est); e.position.set(x, 1.08, z); e.rotation.y = z > 0 ? 0 : Math.PI; sg.add(e); } });
+  registrar(sg, 'sierra', 'Caja de la mujer partida');
+
+  // maniquí con chaqueta
+  const mq = new THREE.Group(); mq.position.set(9.3, 0, -1.95); mq.rotation.y = -0.8; escena.add(mq);
+  cil(0.2, 0.22, 0.04, M.hierro, 0, 0.02, 0, mq, 16);
+  cil(0.02, 0.02, 1.0, M.hierro, 0, 0.52, 0, mq, 8);
+  const chaqueta = new THREE.MeshStandardMaterial({ color: '#1b2238', roughness: 0.9 });
+  cil(0.2, 0.16, 0.7, chaqueta, 0, 1.35, 0, mq, 16);
+  cil(0.06, 0.05, 0.6, chaqueta, -0.24, 1.35, 0, mq, 10);
+  cil(0.06, 0.05, 0.6, chaqueta, 0.24, 1.35, 0, mq, 10);
+  cil(0.05, 0.05, 0.08, M.blanco, 0, 1.74, 0, mq, 10);
+  const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), new THREE.MeshStandardMaterial({ color: '#d8c8a8', roughness: 0.7 })); cabeza.position.y = 1.88; mq.add(cabeza);
+  caja(0.08, 0.06, 0.02, M.laton, 0.08, 1.25, 0.17, mq);
+  registrar(mq, 'maniqui', 'Maniquí');
+
+  // cajas apiladas de decorado
+  caja(0.7, 0.6, 0.6, M.madera, 4.75, 0.3, -2.5, escena);
+  caja(0.5, 0.45, 0.5, M.madera, 4.8, 0.83, -2.5, escena).rotation.y = 0.3;
+}
+
+/* ======================================================================
+ * Habitación 3: el escenario (x -3..8, z -16..-3)
+ * ==================================================================== */
+function construirEscenario() {
+  sueloTecho(-3, 8, -11, -3, 0, M.tablas, [4, 4]);
+  sueloTecho(-3, 8, -16, -11, -1.4, M.maderaOsc, [2, 2]);
+  sueloTecho(-3, 8, -16, -3, 6, M.techoNegro, [11, 13], true);
+  const frente = planoUV(11, 1.4, M.maderaOsc, [2, 1.4]); frente.position.set(2.5, -0.7, -11); frente.rotation.y = Math.PI; escena.add(frente);
+  const pared = { alto: 6, yBase: -1.4, mat: M.ladrilloOsc, escala: [2.2, 2.2] };
+  muro('x', -3, -3, 8, -1, { ...pared, huecos: [{ c: 2.6, w: 1.3, h: 2.3 }] });
+  muro('x', -16, -3, 8, 1, pared);
+  muro('z', -3, -16, -3, 1, pared);
+  muro('z', 8, -16, -3, -1, pared);
+
+  // luz de trabajo entre bastidores
+  cil(0.005, 0.005, 2.2, M.hierro, 1.5, 4.9, -5.2, escena, 6);
+  piezas.bombillaEsc = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 12), new THREE.MeshBasicMaterial({ color: '#ffe2a8' }));
+  piezas.bombillaEsc.position.set(1.5, 3.75, -5.2); escena.add(piezas.bombillaEsc);
+  const trabajo = new THREE.SpotLight('#ffd9a0', 40, 12, 1.25, 0.9, 1.5);
+  trabajo.position.set(1.5, 3.7, -5.2); trabajo.target.position.set(1.5, 0, -5.2);
+  trabajo.castShadow = true; trabajo.shadow.mapSize.set(512, 512); trabajo.shadow.bias = -0.002;
+  escena.add(trabajo, trabajo.target);
+
+  // telón
+  const tg = new THREE.Group(); tg.position.set(2.5, 0, -7.5); escena.add(tg);
+  const tela = new THREE.Mesh(new THREE.PlaneGeometry(11, 5.7), M.telon); tela.position.y = 2.85; tela.castShadow = true; tg.add(tela);
+  registrar(tg, 'telon', 'Telón');
+  piezas.telon = tg;
+  caja(11, 0.6, 0.12, M.terciopelo, 2.5, 5.7, -7.6, escena); // bambalina fija
+
+  // tramoya: cuerdas de colores (pared este)
+  const tr = new THREE.Group(); escena.add(tr);
+  caja(0.06, 2.4, 2.2, M.madera, 7.96, 1.5, -5.2, tr);
+  caja(0.12, 0.08, 2.2, M.hierro, 7.9, 2.65, -5.2, tr);
+  CUERDAS.forEach((c, i) => {
+    const mat = new THREE.MeshStandardMaterial({ color: c.c, roughness: 0.85 });
+    const z = -6.1 + i * 0.36;
+    cil(0.022, 0.022, 2.1, mat, 7.85, 1.6, z, tr, 8);
+    const asa = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 8, 16), mat); asa.position.set(7.85, 0.5, z); asa.rotation.y = Math.PI / 2; tr.add(asa);
+  });
+  registrar(tr, 'tramoya', 'Cuerdas de la tramoya');
+  // aplique de pared sobre la tramoya
+  caja(0.12, 0.06, 0.12, M.laton, 7.92, 2.95, -4.6, escena);
+  const aplique = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), new THREE.MeshBasicMaterial({ color: '#ffd9a0' }));
+  aplique.position.set(7.85, 2.88, -4.6); escena.add(aplique);
+  const luzTramoya = new THREE.PointLight('#ffc98a', 5, 4.5, 1.6); luzTramoya.position.set(7.6, 2.8, -4.6); escena.add(luzTramoya);
+
+  // palanca de la trampilla (junto a la tramoya)
+  const pl = new THREE.Group(); pl.position.set(7.88, 1.15, -3.85); escena.add(pl);
+  caja(0.1, 0.4, 0.3, M.hierro, 0, 0, 0, pl);
+  cil(0.03, 0.03, 0.06, M.negro, -0.06, 0.05, 0, pl, 12).rotation.z = Math.PI / 2;
+  const barra = new THREE.Group(); barra.position.set(-0.08, 0.05, 0); pl.add(barra);
+  const b1 = cil(0.012, 0.012, 0.46, M.hierro, 0, 0.2, 0, barra, 10); b1.rotation.z = 0.2;
+  piezas.barraPalanca = barra;
+  const placa = plano(0.28, 0.08, new THREE.MeshBasicMaterial({ color: '#c9a24e' }), pl); placa.position.set(-0.052, -0.14, 0); placa.rotation.y = -Math.PI / 2;
+  registrar(pl, 'palancaTrampilla', 'Palanca de la trampilla');
+
+  // salida de artistas (tapiada)
+  const sa = new THREE.Group(); escena.add(sa);
+  caja(0.06, 2.2, 1.1, M.maderaOsc, -2.96, 1.1, -5.2, sa);
+  for (const s of [-1, 1]) { const c = caja(0.03, 0.03, 1.4, M.hierro, -2.9, 1.1, -5.2, sa); c.rotation.x = s * 0.9; }
+  caja(0.08, 0.14, 0.1, M.hierro, -2.88, 1.1, -5.2, sa);
+  const cartel = plano(1.2, 0.3, new THREE.MeshBasicMaterial({ map: textura(lienzoCartelSalida()) }), sa);
+  cartel.position.set(-2.95, 2.5, -5.2); cartel.rotation.y = Math.PI / 2;
+  registrar(sa, 'salida', 'Salida de artistas');
+
+  // decorados entre bastidores
+  caja(0.9, 0.8, 0.8, M.madera, -2.4, 0.4, -3.7, escena);
+  caja(0.7, 0.6, 0.7, M.madera, -2.3, 1.1, -3.75, escena).rotation.y = 0.4;
+  const rollo = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.06, 10, 24), new THREE.MeshStandardMaterial({ color: '#8a7a5a', roughness: 1 }));
+  rollo.rotation.x = Math.PI / 2; rollo.position.set(6.6, 0.06, -6.6); escena.add(rollo);
+
+  // gabinete imposible (en el escenario, tras el telón)
+  const gb = new THREE.Group(); gb.position.set(2.5, 0, -9.6); escena.add(gb);
+  caja(1.2, 0.08, 1.0, M.lacado, 0, 0.04, 0, gb);
+  caja(1.2, 0.08, 1.0, M.lacado, 0, 2.2, 0, gb);
+  caja(0.06, 2.2, 1.0, M.lacado, -0.6, 1.1, 0, gb);
+  caja(0.06, 2.2, 1.0, M.lacado, 0.6, 1.1, 0, gb);
+  caja(1.2, 2.2, 0.06, M.lacado, 0, 1.1, -0.5, gb);
+  caja(1.26, 0.05, 1.06, M.laton, 0, 2.26, 0, gb);
+  const estrella = new THREE.MeshBasicMaterial({ color: '#d9b66a' });
+  const puertas = [];
+  for (const s of [-1, 1]) {
+    const pv = new THREE.Group(); pv.position.set(s * 0.6, 0, 0.5); gb.add(pv);
+    caja(0.6, 2.06, 0.04, M.lacado, -s * 0.3, 1.12, 0.02, pv);
+    for (let k = 0; k < 3; k++) { const e = new THREE.Mesh(new THREE.CircleGeometry(0.06, 5), estrella); e.position.set(-s * 0.3, 0.6 + k * 0.55, 0.045); pv.add(e); }
+    puertas.push(pv);
+  }
+  piezas.puertasGabinete = puertas;
+  const tp = new THREE.Group(); tp.position.set(0, 0.09, -0.45); gb.add(tp);
+  caja(1.04, 0.02, 0.9, M.maderaOsc, 0, 0, 0.45, tp);
+  piezas.trampilla = tp;
+  piezas.agujero = new THREE.Mesh(new THREE.PlaneGeometry(1.04, 0.9), new THREE.MeshBasicMaterial({ color: '#000' }));
+  piezas.agujero.rotation.x = -Math.PI / 2; piezas.agujero.position.set(0, 0.085, 0); piezas.agujero.visible = false; gb.add(piezas.agujero);
+  registrar(gb, 'gabinete', 'Gabinete imposible');
+
+  // candilejas y foco cenital sobre el gabinete
+  piezas.candilejas = new THREE.MeshBasicMaterial({ color: '#3a2a10' });
+  for (let x = -2.6; x <= 7.6; x += 0.5) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), piezas.candilejas); c.position.set(x, 0.04, -10.92); escena.add(c); }
+  const foco = new THREE.SpotLight('#fff0d0', 0, 16, 0.5, 0.5, 1.2);
+  foco.position.set(2.5, 5.7, -6.2); foco.target.position.set(2.5, 0.8, -9.6);
+  foco.castShadow = true; foco.shadow.mapSize.set(512, 512);
+  escena.add(foco, foco.target); piezas.focoEscena = foco;
+
+  // patio de butacas, en penumbra
+  const asiento = new THREE.MeshStandardMaterial({ color: '#4a0c16', roughness: 1 });
+  for (let f = 0; f < 4; f++) {
+    for (let x = -2.4; x <= 7.4; x += 0.62) {
+      const y = -1.4 + f * 0.22, z = -12.2 - f * 0.95;
+      caja(0.5, 0.42, 0.48, asiento, x, y + 0.21, z, escena).castShadow = false;
+      caja(0.5, 0.55, 0.08, asiento, x, y + 0.6, z - 0.24, escena).castShadow = false;
+    }
+  }
+}
+
+/* ======================================================================
+ * Andar: flechas / WASD, con choques
+ * ==================================================================== */
+const ALTURA_OJOS = 1.6, RADIO = 0.32, VELOCIDAD = 1.8, GIRO = 1.9;
+const OBSTACULOS = [
+  [-4, -3.1, -0.87, 0.87],       // escritorio
+  [3.58, 4, -2.42, -0.78],       // estantería
+  [3.12, 3.58, -1.5, -1.0],      // escalera
+  [1.75, 4, 1.35, 3],            // butaca y su rincón: el código solo se lee sentado
+  [-3.36, -2.74, 1.78, 2.82],    // baúl
+  [0.36, 1.04, -2.74, -2.06],    // velador de la chistera
+  [5.5, 8.5, -3, -2.2],          // banco de trabajo
+  [6.2, 7.8, 0.5, 1.1],          // caja de la mujer partida
+  [9.35, 10, 1.55, 2.95],        // armario
+  [9.05, 9.55, -2.2, -1.7],      // maniquí
+  [4.4, 5.1, -2.8, -2.2],        // cajas del taller
+  [-2.85, -1.95, -4.1, -3.3],    // cajas entre bastidores
+  [7.6, 8, -6.3, -3.7],          // tramoya y palanca
+  [1.9, 3.1, -10.1, -9.1],       // gabinete
+];
+function zonas() {
+  const R = RADIO;
+  const z = [
+    [-4 + R, 4 - R, -3 + R, 3 - R],                       // camerino
+    [4 + R, 10 - R, -3 + R, 3 - R],                       // taller
+    [-3 + R, 8 - R, flag('telon') ? -11 + R : -7.5 + R, -3 - R], // escenario
+  ];
+  if (flag('puertaTaller')) z.push([4 - R - 0.05, 4 + R + 0.05, 0.3 - 0.65 + R, 0.3 + 0.65 - R]);
+  if (flag('puertaEscenario')) z.push([2.6 - 0.65 + R, 2.6 + 0.65 - R, -3 - R - 0.05, -3 + R + 0.05]);
+  return z;
+}
+const dentro = (x, z, [a, b, c, d]) => x >= a && x <= b && z >= c && z <= d;
+function libre(x, z) {
+  return zonas().some((r) => dentro(x, z, r)) &&
+    OBSTACULOS.every(([a, b, c, d]) => x < a - RADIO || x > b + RADIO || z < c - RADIO || z > d + RADIO);
+}
+
+const teclas = new Set();
+let pasoT = 0;
+function salirAlSuelo() {
+  const p = PUNTOS[puntoActual];
+  if (!p) return;
+  puntoActual = 'libre';
+  animando = { t0: performance.now(), dur: 450, desde: camara.position.clone(), hasta: new THREE.Vector3(p.suelo[0], ALTURA_OJOS, p.suelo[1]), yaw0: yaw, yaw1: yaw, pitch0: pitch, pitch1: -0.08 };
+  marcadores.escalera.visible = true;
+  btnBajar.hidden = true;
+  ctxSala.api.sonido('madera');
+}
+function andar(dt) {
+  if (!camara || !teclas.size || animando || !ctxSala || !ctxSala.jugando()) return;
+  const giro = (teclas.has('ArrowLeft') ? 1 : 0) - (teclas.has('ArrowRight') ? 1 : 0);
+  const avance = (teclas.has('ArrowUp') || teclas.has('KeyW') ? 1 : 0) - (teclas.has('ArrowDown') || teclas.has('KeyS') ? 1 : 0);
+  const lado = (teclas.has('KeyD') ? 1 : 0) - (teclas.has('KeyA') ? 1 : 0);
+  if (giro) { yaw += giro * GIRO * dt; aplicarCamara(); }
+  if (!avance && !lado) return;
+  if (puntoActual !== 'libre') return salirAlSuelo();
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  let dx = fx * avance - fz * lado, dz = fz * avance + fx * lado;
+  const n = Math.hypot(dx, dz); dx *= (VELOCIDAD * dt) / n; dz *= (VELOCIDAD * dt) / n;
+  const pos = camara.position;
+  if (libre(pos.x + dx, pos.z)) pos.x += dx;
+  if (libre(pos.x, pos.z + dz)) pos.z += dz;
+  pos.y = ALTURA_OJOS + Math.abs(Math.sin(performance.now() / 170)) * 0.025;
+  pasoT -= dt;
+  if (pasoT <= 0) { pasoT = 0.95; ctxSala.api.sonido('pasos'); }
+}
+
+function mover(id) {
+  if (id === puntoActual) return;
+  const p = PUNTOS[id];
+  const destino = anguloHacia(p.pos, p.mira);
+  let dy = destino.yaw - yaw;
+  while (dy > Math.PI) dy -= Math.PI * 2;
+  while (dy < -Math.PI) dy += Math.PI * 2;
+  animando = { t0: performance.now(), dur: 1000, desde: camara.position.clone(), hasta: v3(p.pos), yaw0: yaw, yaw1: yaw + dy, pitch0: pitch, pitch1: destino.pitch };
+  puntoActual = id;
+  marcadores.escalera.visible = id !== 'escalera';
+  btnBajar.hidden = false;
+  ctxSala.api.sonido(id === 'escalera' ? 'madera' : 'pasos');
+}
+
+/* ======================================================================
+ * Ratón: la cámara sigue al ratón (bloqueo del puntero), con
+ * arrastre como alternativa en pantallas táctiles o si el bloqueo falla
+ * ==================================================================== */
+let bloqueado = false, sinBloqueo = false;
+const CENTRO = new THREE.Vector2(0, 0);
+function visibleDe(o) {
+  for (let x = o; x; x = x.parent) if (!x.visible) return false;
+  return true;
+}
+function objetivoEn(ndc) {
+  raycaster.setFromCamera(ndc, camara);
+  raycaster.far = 9;
+  const hits = raycaster.intersectObjects(escena.children, true);
+  for (const h of hits) {
+    if (!visibleDe(h.object)) continue;
+    for (let o = h.object; o; o = o.parent) if (o.userData.hotspot || o.userData.punto) return o;
+    return null;
+  }
+  return null;
+}
+function ndcDe(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  return new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+}
+function ponerHover(o) {
+  if (o === hover) return;
+  if (hover && hover.userData.hotspot) resaltar(hover, false);
+  hover = o;
+  if (hover && hover.userData.hotspot) resaltar(hover, true);
+  renderer.domElement.classList.toggle('apuntando', !!hover && !bloqueado);
+  mira.classList.toggle('activa', !!hover);
+  etiqueta.textContent = hover ? hover.userData.nombre : '';
+  etiqueta.classList.toggle('visible', !!hover);
+}
+function interactuar(o) {
+  if (!o || animando || !ctxSala.jugando()) return;
+  if (o.userData.punto) mover(o.userData.punto);
+  else ctxSala.activar(o.userData.hotspot);
+}
+function pintarAviso() {
+  const jugando = ctxSala && ctxSala.jugando();
+  aviso.hidden = bloqueado || sinBloqueo || !jugando;
+  mira.hidden = !bloqueado;
+}
+
+function montarControles(canvas) {
+  let arr = null;
+  const pedirBloqueo = () => {
+    try {
+      const r = canvas.requestPointerLock();
+      if (r && r.catch) r.catch(() => { sinBloqueo = true; pintarAviso(); });
+    } catch (e) { sinBloqueo = true; pintarAviso(); }
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && !sinBloqueo) {
+      if (e.button !== 0 || !ctxSala.jugando()) return;
+      if (!bloqueado) { pedirBloqueo(); return; }
+      interactuar(objetivoEn(CENTRO));
+      return;
+    }
+    arr = { x: e.clientX, y: e.clientY, yaw, pitch, mov: false };
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (bloqueado) return;
+    if (arr) {
+      const dx = e.clientX - arr.x, dy = e.clientY - arr.y;
+      if (!arr.mov && Math.abs(dx) + Math.abs(dy) > 5) { arr.mov = true; canvas.classList.add('arrastrando'); }
+      if (arr.mov && !animando) {
+        const k = 0.0045 * (camara.fov / 60);
+        yaw = arr.yaw + dx * k;
+        pitch = Math.max(-1.35, Math.min(1.25, arr.pitch + dy * k));
+        aplicarCamara();
+      }
+      return;
+    }
+    ponerHover(objetivoEn(ndcDe(e)));
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!arr) return;
+    const clic = !arr.mov;
+    arr = null;
+    canvas.classList.remove('arrastrando');
+    if (clic) interactuar(objetivoEn(ndcDe(e)));
+  });
+  canvas.addEventListener('pointerleave', () => { if (!bloqueado) ponerHover(null); });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camara.fov = Math.max(22, Math.min(70, camara.fov + Math.sign(e.deltaY) * 4));
+    camara.updateProjectionMatrix();
+  }, { passive: false });
+
+  document.addEventListener('pointerlockchange', () => {
+    bloqueado = document.pointerLockElement === canvas;
+    if (!bloqueado) ponerHover(null);
+    pintarAviso();
+  });
+  document.addEventListener('pointerlockerror', () => { sinBloqueo = true; pintarAviso(); });
+  document.addEventListener('mousemove', (e) => {
+    if (!bloqueado || animando) return;
+    const k = 0.0022 * (camara.fov / 60);
+    yaw -= e.movementX * k;
+    pitch = Math.max(-1.35, Math.min(1.25, pitch - e.movementY * k));
+    aplicarCamara();
+  });
+
+  const MOV = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
+  window.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || !ctxSala.jugando()) return;
+    if (MOV.includes(e.code)) { e.preventDefault(); teclas.add(e.code); return; }
+    // 1-6: coger un objeto del inventario sin soltar el ratón
+    const n = /^Digit([1-9])$/.exec(e.code);
+    if (n) {
+      const b = document.querySelectorAll('#inv .hueco')[+n[1] - 1];
+      if (b && !b.disabled) { e.preventDefault(); b.click(); }
+    }
+  });
+  window.addEventListener('keyup', (e) => { teclas.delete(e.code); if (!teclas.size) pasoT = 0; });
+  window.addEventListener('blur', () => teclas.clear());
+}
+
+/* ======================================================================
+ * Montaje
+ * ==================================================================== */
+function montar(ctx) {
+  ctxSala = ctx;
+  window.SALA.activar3d = ctx.activar; // para pruebas automáticas
+  window.SALA.irA3d = (x, z, y, p = 0) => { camara.position.set(x, ALTURA_OJOS, z); yaw = y; pitch = p; puntoActual = 'libre'; aplicarCamara(); };
+  const cont = ctx.contenedor;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+  } catch (e) {
+    cont.innerHTML = '<div class="sin-3d"><b>Tu navegador no puede mostrar escenas 3D ahora mismo.</b><br>Prueba a recargar la página, a activar la aceleración por hardware o a usar Chrome, Edge o Firefox actualizados.</div>';
+    return;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  cont.appendChild(renderer.domElement);
+
+  etiqueta = document.createElement('div'); etiqueta.className = 'etiqueta-3d'; cont.appendChild(etiqueta);
+  mira = document.createElement('div'); mira.className = 'mira-3d'; mira.hidden = true; cont.appendChild(mira);
+  aviso = document.createElement('div'); aviso.className = 'aviso-3d'; aviso.hidden = true;
+  aviso.innerHTML = '<b>Haz clic para mirar con el ratón</b><span>Clic: usar · Flechas o WASD: andar · 1-6: objetos · Esc: soltar el ratón</span>';
+  cont.appendChild(aviso);
+  const ayuda = document.createElement('div'); ayuda.className = 'ayuda-3d';
+  ayuda.textContent = 'Ratón: mirar · Clic: usar · Flechas/WASD: andar · 1-6: objetos · Esc: soltar ratón';
+  cont.appendChild(ayuda);
+  const botones = document.createElement('div'); botones.className = 'botones-3d';
+  btnBajar = document.createElement('button'); btnBajar.className = 'btn-mini'; btnBajar.type = 'button';
+  btnBajar.textContent = '⬇ Bajar'; btnBajar.hidden = true;
+  btnBajar.onclick = () => salirAlSuelo();
+  botones.appendChild(btnBajar); cont.appendChild(botones);
+
+  escena = new THREE.Scene();
+  escena.background = new THREE.Color('#050307');
+  escena.fog = new THREE.Fog('#050307', 12, 30);
+  camara = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 60);
+  raycaster = new THREE.Raycaster();
+
+  materiales();
+  escena.add(new THREE.HemisphereLight('#6a5a88', '#2a160a', 0.32));
+  construirCamerino();
+  construirTaller();
+  construirEscenario();
+
+  // círculo dorado para subir a la escalera
+  const anillo = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 40), new THREE.MeshBasicMaterial({ color: '#f0d48f', transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+  anillo.rotation.x = -Math.PI / 2; anillo.position.set(2.85, 0.012, -0.95);
+  anillo.userData.punto = 'escalera'; anillo.userData.nombre = 'Subir a la escalera';
+  escena.add(anillo); marcadores.escalera = anillo;
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  piezas.espejo.material.envMap = pmrem.fromScene(escena, 0.02).texture;
+  piezas.espejo.material.needsUpdate = true;
+
+  camara.position.copy(v3(INICIO.pos));
+  ({ yaw, pitch } = anguloHacia(INICIO.pos, INICIO.mira));
+  aplicarCamara();
+
+  const ajustar = () => {
+    const w = cont.clientWidth, h = cont.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camara.aspect = w / h; camara.updateProjectionMatrix();
+  };
+  new ResizeObserver(ajustar).observe(cont);
+  ajustar();
+
+  montarControles(renderer.domElement);
+  const reloj = new THREE.Clock();
+  let tAnterior = 0, cuadro = 0;
+  renderer.setAnimationLoop(() => {
+    const t = reloj.getElapsedTime();
+    const dt = Math.min(0.05, t - tAnterior); tAnterior = t;
+    const jugando = ctxSala.jugando();
+    if (bloqueado && !jugando) document.exitPointerLock();
+    if (++cuadro % 15 === 0) pintarAviso();
+    andar(dt);
+    if (animando) {
+      const k = Math.min(1, (performance.now() - animando.t0) / animando.dur);
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      camara.position.lerpVectors(animando.desde, animando.hasta, e);
+      yaw = animando.yaw0 + (animando.yaw1 - animando.yaw0) * e;
+      pitch = animando.pitch0 + (animando.pitch1 - animando.pitch0) * e;
+      aplicarCamara();
+      if (k >= 1) animando = null;
+    }
+    if (bloqueado && cuadro % 3 === 0) ponerHover(objetivoEn(CENTRO));
+    animarPiezas(dt);
+    piezas.luzTecho.intensity = 26 + Math.sin(t * 7.3) * 0.6 + Math.sin(t * 13.1) * 0.4;
+    piezas.llamas.forEach((l, i) => { l.scale.y = 1.7 + Math.sin(t * 9 + i * 2) * 0.25; });
+    marcadores.escalera.material.opacity = 0.45 + Math.sin(t * 2.5) * 0.25;
+    if (piezas.bailarina.visible) piezas.bailarina.rotation.y = t * 1.6;
+    if (!flag('luz')) piezas.emergencia.intensity = 1.4 + Math.sin(t * 3) * 0.4;
+    renderer.render(escena, camara);
+  });
+}
+
+/* ---------- El estado del juego se refleja en la escena ---------- */
+function alRender(api) {
+  if (!escena) return;
+  const f = (k) => api.flag(k);
+  piezas.manivela.visible = !f('manivela');
+  hacia(piezas.tapaMusica, 'rotation', 'z', f('cajaMusica') ? 1.9 : 0);
+  piezas.bailarina.visible = f('cajaMusica');
+  piezas.proyeccion.visible = f('proyeccion');
+  piezas.lente.material.emissive.set(f('proyeccion') ? '#ffe0a0' : '#000000');
+  piezas.lente.userData.emisivo = piezas.lente.material.emissive.clone();
+  hacia(piezas.puertaTaller.piv, 'rotation', 'y', f('puertaTaller') ? 1.5 : 0);
+  hacia(piezas.puertaEscenario.piv, 'rotation', 'y', f('puertaEscenario') ? 1.5 : 0);
+  hacia(piezas.tapaBaul, 'rotation', 'x', f('baul') ? -1.95 : 0);
+  piezas.candado.visible = !f('baul');
+  piezas.cajaEnBaul.visible = f('baul') && !f('cajaCogida');
+  // taller
+  const luz = f('luz');
+  piezas.focoTaller.intensity = luz ? 70 : 0;
+  piezas.rellenoTaller.intensity = luz ? 9 : 0;
+  piezas.emergencia.intensity = luz ? 0 : 1.6;
+  piezas.bombilla.material.color.set(luz ? '#fff3d0' : '#3a3328');
+  piezas.fusibleCuadro.visible = luz;
+  piezas.barraTornillo.visible = !f('barra');
+  piezas.candadoArmario.visible = !f('armario');
+  piezas.hojasArmario.forEach((h, i) => hacia(h, 'rotation', 'y', f('armario') ? (i === 0 ? 1.3 : -1.3) : 0));
+  hacia(piezas.tapaSierra, 'rotation', 'x', f('sierra') ? -1.9 : 0);
+  // escenario
+  hacia(piezas.telon, 'position', 'y', f('telon') ? 4.6 : 0);
+  piezas.focoEscena.intensity = f('telon') ? 160 : 0;
+  piezas.candilejas.color.set(f('telon') ? '#ffcf7a' : '#3a2a10');
+  piezas.puertasGabinete.forEach((p, i) => hacia(p, 'rotation', 'y', f('gabinete') ? (i === 0 ? -1.9 : 1.9) : 0));
+  piezas.barraPalanca.visible = f('palancaPuesta');
+  hacia(piezas.barraPalanca, 'rotation', 'z', f('trampilla') ? -1.2 : 0);
+  hacia(piezas.trampilla, 'rotation', 'x', f('trampilla') ? 1.4 : 0);
+  piezas.agujero.visible = f('trampilla');
+  primerRender = false;
+}
+
+/* ======================================================================
+ * Visor 3D de la caja rompecabezas (en la mano)
+ * ==================================================================== */
+function visorCaja(c, api) {
+  const cont = c.querySelector('#visor');
+  const est = c.querySelector('#visor-estado');
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  cont.appendChild(r.domElement);
+  const esc = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(40, 4 / 3, 0.1, 20);
+  cam.position.set(0, 0.4, 3.2); cam.lookAt(0, 0, 0);
+  esc.add(new THREE.HemisphereLight('#fff1d8', '#3a2a40', 1.4));
+  const dl = new THREE.DirectionalLight('#ffe2b0', 2.2); dl.position.set(2, 3, 2); esc.add(dl);
+  const dl2 = new THREE.DirectionalLight('#b0c0ff', 0.6); dl2.position.set(-2, -2, -1); esc.add(dl2);
+
+  const mat = (cv) => new THREE.MeshStandardMaterial({ map: textura(cv), roughness: 0.5 });
+  const materialesCaja = [
+    mat(lienzoCaraCaja('♣', false)), mat(lienzoCaraCaja('♦', true)),
+    mat(lienzoCaraCaja('V', false)), mat(lienzoFondoCaja()),
+    mat(lienzoCaraCaja('♥', true)), mat(lienzoCaraCaja('♠', false)),
+  ];
+  const grupo = new THREE.Group(); esc.add(grupo);
+  const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 1.2), materialesCaja); grupo.add(cuerpo);
+  const boton = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 20), new THREE.MeshStandardMaterial({ color: '#c9a24e', metalness: 0.8, roughness: 0.3 }));
+  boton.position.set(0.6 * 0.66, -0.37, -0.6 * 0.56); grupo.add(boton);
+  const cajon = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.02), new THREE.MeshStandardMaterial({ color: '#3a2214', roughness: 0.7 }));
+  cajon.position.set(0, -0.12, 0.6); cajon.visible = false; grupo.add(cajon);
+  const fusible = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.2, 16), new THREE.MeshStandardMaterial({ color: '#d8cfb8', roughness: 0.4 }));
+  fusible.rotation.z = Math.PI / 2; fusible.position.set(0, -0.12, 0.62); fusible.visible = false; grupo.add(fusible);
+  grupo.rotation.set(0.35, -0.6, 0);
+
+  let abierto = false, salida = 0;
+  const ray = new THREE.Raycaster();
+  let arr = null;
+  const cv = r.domElement;
+  cv.addEventListener('pointerdown', (e) => { arr = { x: e.clientX, y: e.clientY, mov: false }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => {
+    if (!arr) return;
+    const dx = e.clientX - arr.x, dy = e.clientY - arr.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) arr.mov = true;
+    grupo.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), dx * 0.01);
+    grupo.rotateOnWorldAxis(new THREE.Vector3(1, 0, 0), dy * 0.01);
+    arr.x = e.clientX; arr.y = e.clientY;
+  });
+  cv.addEventListener('pointerup', (e) => {
+    const clic = arr && !arr.mov; arr = null;
+    if (!clic || abierto) return;
+    const rect = cv.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), cam);
+    const hit = ray.intersectObjects([cuerpo, boton])[0];
+    if (!hit) return;
+    if (hit.object === boton) {
+      abierto = true;
+      api.sonido('exito');
+      est.innerHTML = '¡Clic! Un cajoncito secreto se desliza por un lateral. Dentro hay un <b>fusible</b> de porcelana.';
+      setTimeout(() => {
+        api.set('cajaAbierta');
+        api.quitar('caja');
+        api.anadir('fusible');
+        api.mensaje('La caja rompecabezas se abre por fin. Te guardas un <b>fusible</b>. En la base seguía grabada la frase: «El público siempre ve el truco desde su butaca».');
+      }, 1200);
+    } else {
+      api.sonido('madera');
+      est.textContent = 'Toc, toc. Suena hueca, pero no se abre por ningún lado.';
+    }
+  });
+
+  const ajustar = () => { const w = cont.clientWidth, h = cont.clientHeight; if (w && h) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); } };
+  const ro = new ResizeObserver(ajustar); ro.observe(cont); ajustar();
+  r.setAnimationLoop(() => {
+    if (abierto && salida < 1) {
+      salida = Math.min(1, salida + 0.03);
+      cajon.position.z = 0.6 + salida * 0.32; fusible.position.z = 0.62 + salida * 0.32;
+      fusible.visible = cajon.visible = true;
+    }
+    r.render(esc, cam);
+  });
+  return () => { r.setAnimationLoop(null); ro.disconnect(); r.dispose(); r.forceContextLoss(); };
+}
+
+/* ======================================================================
+ * Objetos
+ * ==================================================================== */
+const ico = (svg) => `<svg viewBox="0 0 48 48">${svg}</svg>`;
+const objetos = {
+  manivela: {
+    nombre: 'Manivela',
+    descripcion: 'Una manivela de latón con mango de madera. Parece de algún mecanismo pequeño.',
+    icono: ico('<path d="M10 34h18" stroke="#c9a24e" stroke-width="4" stroke-linecap="round"/><path d="M28 34V16" stroke="#c9a24e" stroke-width="4" stroke-linecap="round"/><rect x="24" y="8" width="8" height="12" rx="3" fill="#7a4a24"/>'),
+  },
+  cristal: {
+    nombre: 'Cristal pintado',
+    descripcion: 'Una placa de cristal enmarcada en madera, pintada con figuras diminutas imposibles de distinguir a simple vista.',
+    icono: ico('<rect x="6" y="14" width="36" height="20" rx="2" fill="#3a2214"/><rect x="10" y="17" width="28" height="14" fill="#9fc4d8" opacity=".6"/><circle cx="17" cy="24" r="3" fill="#b3121f"/><circle cx="31" cy="24" r="3" fill="#111"/>'),
+  },
+  llavePequena: {
+    nombre: 'Llave pequeña',
+    descripcion: 'Una llave diminuta de hierro, de las de candado. Estaba en el bolsillo de la chaqueta del maniquí.',
+    icono: ico('<circle cx="16" cy="24" r="6" fill="none" stroke="#8a8a90" stroke-width="3.5"/><path d="M22 24h16M33 24v5" stroke="#8a8a90" stroke-width="3.5" stroke-linecap="round"/>'),
+  },
+  caja: {
+    nombre: 'Caja rompecabezas',
+    descripcion: 'Pesa más de lo que parece y no tiene tapa ni cerradura visibles. Cada cara lleva una incrustación distinta.',
+    icono: ico('<path d="M8 18l16-8 16 8v16l-16 8-16-8z" fill="#6b3f22"/><path d="M8 18l16 8 16-8M24 26v16" stroke="#2a160a" stroke-width="2" fill="none"/><text x="15" y="33" font-size="9" fill="#b3121f">♥</text><text x="28" y="33" font-size="9" fill="#111">♠</text>'),
+    vista: () => '<div class="visor3d" id="visor"></div><p class="descripcion centrar" id="visor-estado">Arrastra para girarla en la mano. Pulsa sobre ella para tocarla.</p>',
+    alMontar: (c, api) => visorCaja(c, api),
+  },
+  fusible: {
+    nombre: 'Fusible',
+    descripcion: 'Un fusible de porcelana con casquillos de latón. Bastante antiguo, pero parece en buen estado.',
+    icono: ico('<rect x="12" y="18" width="24" height="12" rx="5" fill="#d8cfb8"/><rect x="6" y="20" width="7" height="8" rx="2" fill="#c9a24e"/><rect x="35" y="20" width="7" height="8" rx="2" fill="#c9a24e"/>'),
+  },
+  varita: {
+    nombre: 'Varita',
+    descripcion: 'La varita de ébano de Valtieri, con las puntas de marfil. En la empuñadura hay grabada una estrella.',
+    icono: ico('<path d="M10 38L38 10" stroke="#111" stroke-width="5" stroke-linecap="round"/><path d="M10 38l4-4M34 14l4-4" stroke="#efe6cf" stroke-width="5" stroke-linecap="round"/><path d="M36 30l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z" fill="#d9b66a"/>'),
+  },
+  llaveEscenario: {
+    nombre: 'Llave del escenario',
+    descripcion: 'Una llave grande de hierro con una etiqueta de cartón: «Escenario».',
+    icono: ico('<circle cx="13" cy="24" r="8" fill="none" stroke="#6a6a72" stroke-width="4"/><path d="M21 24h21M36 24v7M41 24v5" stroke="#6a6a72" stroke-width="4" stroke-linecap="round"/><rect x="8" y="34" width="12" height="8" fill="#d8c8a0" transform="rotate(-15 14 38)"/>'),
+  },
+  guion: {
+    nombre: 'Guion del gran final',
+    descripcion: 'Las notas de Valtieri para el final de su espectáculo.',
+    icono: ico('<rect x="12" y="8" width="24" height="32" rx="2" fill="#e8dcc0"/><path d="M16 16h16M16 21h16M16 26h12M16 31h14" stroke="#7a6a4a" stroke-width="2"/>'),
+    vista: () => `<div class="pergamino" style="text-align:left">
+      <p style="text-align:center"><b>GRAN FINAL</b> — notas para el regidor</p>
+      <p><b>Cue 1.</b> Subir el telón. Cuatro tirones de la tramoya, en este orden:<br>
+      1.º el color del sillón desde el que se ve el truco;<br>
+      2.º el color de la luz con la que escribo mis cartas;<br>
+      3.º el color del vestido de la que baila cuando calla la música;<br>
+      4.º el color de la llama de mis velas.</p>
+      <p><b>Cue 2.</b> Un toque de varita y el gabinete se abre.</p>
+      <p><b>Cue 3.</b> La trampilla. (La palanca se rompió en el último ensayo: de momento uso la barra del tornillo de banco.)</p>
+      <p style="text-align:right"><i>— V.</i></p></div>`,
+  },
+  palanca: {
+    nombre: 'Barra de hierro',
+    descripcion: 'La barra del tornillo de banco, con dos bolas en las puntas. Sirve de palanca.',
+    icono: ico('<path d="M8 40L40 8" stroke="#3a3a40" stroke-width="5" stroke-linecap="round"/><circle cx="8" cy="40" r="4" fill="#3a3a40"/><circle cx="40" cy="8" r="4" fill="#3a3a40"/>'),
+  },
+};
+
+const imgProyeccion = () => `<img class="vista" alt="Proyección: I corazones, II tréboles, III picas, IV diamantes" src="${lienzoProyeccion().toDataURL()}">`;
+const OSCURO = 'Está demasiado oscuro: solo la lucecita roja de emergencia alumbra el taller.';
+
+/* ======================================================================
+ * Interacciones
+ * ==================================================================== */
+const hotspots = {
+  /* ---------- Camerino ---------- */
+  escalera: {
+    accion: (api) => { mover('escalera'); api.mensaje('Subes a la escalera de la biblioteca. Desde aquí arriba ves cosas que desde el suelo no se ven.'); },
+  },
+  butaca: {
+    accion: (api) => { mover('butaca'); api.mensaje('Te sientas en la butaca de terciopelo rojo. Desde aquí se ve el camerino entero… como lo vería el público.'); },
+  },
+  manivela: {
+    accion: (api) => {
+      if (api.flag('manivela')) return;
+      api.set('manivela');
+      api.anadir('manivela');
+      api.mensaje('Encima de la estantería, entre una capa de polvo, encuentras una <b>manivela</b> de latón.');
+    },
+  },
+  cajaMusica: {
+    usa: ['manivela'],
+    accion: (api) => {
+      if (api.flag('cajaMusica')) return api.mensaje('La bailarina de vestido rosa sigue girando en silencio. El compartimento del fondo está vacío.');
+      if (api.usando('manivela')) {
+        api.set('cajaMusica');
+        api.quitar('manivela');
+        api.sonido('cajaMusica');
+        api.mensaje('Das cuerda a la caja de música. La tapa se abre, suena una melodía y una bailarina empieza a girar…');
+        setTimeout(() => {
+          api.anadir('cristal');
+          api.mensaje('Al callar la música, del fondo de la caja sale un cajoncito con un <b>cristal pintado</b>. La bailarina sigue girando.');
+        }, 3400);
+        return;
+      }
+      api.mensaje('Una caja de música de madera clara. Tiene un agujero en un lateral, pero le falta la manivela.');
+    },
+  },
+  linterna: {
+    usa: ['cristal'],
+    accion: (api) => {
+      if (api.usando('cristal')) {
+        api.set('proyeccion');
+        api.quitar('cristal');
+        api.sonido('proyector');
+        return api.mensaje('Deslizas el cristal en la ranura y la linterna mágica se enciende. En la pared de la derecha, junto a la puerta, aparece una imagen proyectada.');
+      }
+      if (api.flag('proyeccion')) return api.abrir('Linterna mágica', imgProyeccion() + '<p class="descripcion">La linterna proyecta el cristal pintado sobre la pared de la derecha.</p>');
+      api.mensaje('Una linterna mágica: un proyector antiguo de cristales pintados. La ranura para el cristal está vacía.');
+    },
+  },
+  proyeccion: {
+    accion: (api) => api.abrir('Imagen proyectada', imgProyeccion() + '<p class="descripcion">Cuatro palos de la baraja, numerados, bajo el título «El gran final».</p>'),
+  },
+  puertaTaller: {
+    accion: (api) => {
+      if (api.flag('puertaTaller')) return api.mensaje('La puerta del taller está abierta.');
+      api.diales({
+        titulo: 'Puerta del taller',
+        texto: '<p class="descripcion centrar">Un candado de cuatro ruedas con los palos de la baraja. Alguien ha escrito con tiza en la puerta: <i>«Ensayo del gran final»</i>.</p>',
+        opciones: PALOS.map((p) => ({ id: p.id, nombre: p.nombre, html: `<span class="glifo" style="color:${p.c}">${p.g}</span>` })),
+        correcto: ORDEN_PALOS,
+        boton: 'Abrir',
+        error: 'El candado no cede.',
+        alAcertar: () => {
+          api.set('puertaTaller');
+          api.sonido('puerta');
+          api.mensaje('El candado cae y la puerta del taller se abre con un chirrido. Dentro está todo a oscuras.');
+        },
+      });
+    },
+  },
+  baul: {
+    usa: ['llavePequena'],
+    accion: (api) => {
+      if (api.flag('baul')) {
+        if (api.flag('cajaCogida')) return api.mensaje('El baúl está vacío, salvo por un forro de terciopelo raído.');
+        api.set('cajaCogida');
+        api.anadir('caja');
+        return api.mensaje('Sacas del baúl una <b>caja rompecabezas</b>. Examínala desde el inventario: tendrás que girarla para entenderla.');
+      }
+      if (api.usando('llavePequena')) {
+        api.set('baul');
+        api.quitar('llavePequena');
+        api.sonido('abrir');
+        return api.mensaje('La llavecita gira en el candado y la tapa del baúl se levanta. Dentro hay una caja de madera.');
+      }
+      api.mensaje('Un baúl de mago, cerrado con un candado pequeño de llave. En la tapa pone «V.».');
+    },
+  },
+  chistera: {
+    accion: (api) => api.mensaje('Una chistera sobre un velador. Dentro, ni conejo ni pañuelos: solo una tarjeta. <i>«Desde el suelo nunca verás el truco. El mago lo prepara desde arriba… y el público lo descubre desde su butaca.»</i>'),
+  },
+  cartel: {
+    accion: (api) => api.abrir('Cartel', `<img class="vista" style="max-width:300px;margin:0 auto 1rem;display:block" alt="Cartel de El Gran Valtieri" src="${lienzoCartel().toDataURL()}"><p class="descripcion">El cartel del último espectáculo de Valtieri. Aquella noche, al terminar «El Gabinete Imposible», el mago desapareció del escenario… y nunca volvió a aparecer.</p>`),
+  },
+  espejo: {
+    accion: (api) => api.mensaje('Tu reflejo te devuelve la mirada. Detrás de ti, el suelo y el rincón del fondo están salpicados de manchas doradas, como si alguien hubiera sacudido un pincel con mucha intención.'),
+  },
+  escritorio: {
+    accion: (api) => api.mensaje('El escritorio de Valtieri, bajo su lámpara de pantalla verde: cartas a medio escribir, facturas sin pagar y un libro de óptica abierto por el capítulo «Anamorfosis: imágenes que solo existen desde un punto».'),
+  },
+  estanteria: {
+    accion: (api) => api.mensaje('Libros de ilusionismo, perspectiva y mecánica. Arriba del todo, la estantería tiene un reborde alto: desde el suelo no ves qué hay encima.'),
+  },
+  puertaEscenario: {
+    usa: ['llaveEscenario'],
+    accion: (api) => {
+      if (api.flag('puertaEscenario')) return api.mensaje('La puerta del escenario está abierta.');
+      if (api.usando('llaveEscenario')) {
+        api.set('puertaEscenario');
+        api.quitar('llaveEscenario');
+        api.sonido('puerta');
+        return api.mensaje('La llave grande gira con esfuerzo. La puerta se abre a la oscuridad de entre bastidores: huele a polvo, cuerda vieja y madera.');
+      }
+      api.mensaje('Una puerta maciza con una cerradura enorme. En el dintel pone «Escenario». Por debajo se cuela una corriente de aire frío.');
+    },
+  },
+
+  /* ---------- Taller ---------- */
+  maniqui: {
+    accion: (api) => {
+      if (api.flag('llavePequena')) return api.mensaje('El maniquí lleva la chaqueta de Valtieri. Ya has vaciado sus bolsillos.');
+      api.set('llavePequena');
+      api.anadir('llavePequena');
+      api.mensaje(api.flag('luz')
+        ? 'El maniquí lleva la chaqueta de escena de Valtieri. En un bolsillo interior encuentras una <b>llave pequeña</b>.'
+        : 'A tientas, palpas una figura… ¡es un maniquí con chaqueta! En un bolsillo interior notas algo metálico: una <b>llave pequeña</b>.');
+    },
+  },
+  cuadro: {
+    usa: ['fusible'],
+    accion: (api) => {
+      if (api.flag('luz')) return api.mensaje('Los tres fusibles están en su sitio. La luz del taller funciona.');
+      if (api.usando('fusible')) {
+        api.set('luz');
+        api.quitar('fusible');
+        api.sonido('energia');
+        return api.mensaje('Encajas el fusible. Un chasquido, un zumbido… y la lámpara del taller se enciende. Por fin ves lo que hay aquí.');
+      }
+      api.mensaje('Un cuadro eléctrico con la tapa abierta. De los tres fusibles, falta el del centro. Sin él, el taller sigue a oscuras.');
+    },
+  },
+  banco: {
+    accion: (api) => {
+      if (!api.flag('luz')) return api.mensaje('Palpas la mesa en la oscuridad: herramientas, virutas, algo frío y metálico atornillado… ' + OSCURO);
+      if (!api.flag('barra')) {
+        api.set('barra');
+        api.anadir('palanca');
+        return api.mensaje('Un banco de carpintero con un tornillo de banco. Su barra de apriete sale sin esfuerzo: te llevas una <b>barra de hierro</b>.');
+      }
+      api.mensaje('El banco de trabajo, lleno de herramientas y virutas. El tornillo de banco ya no tiene barra.');
+    },
+  },
+  pizarra: {
+    accion: (api) => {
+      if (!api.flag('luz')) return api.mensaje('Una superficie lisa en la pared, con restos de tiza. ' + OSCURO);
+      api.abrir('Pizarra', `<img class="vista" alt="Pizarra: la mujer partida en tres, vista desde bastidores: sol, estrella, luna. El público lo ve justo al revés." src="${lienzoPizarra(DIBUJO_PIZARRA).toDataURL()}"><p class="descripcion">Un boceto con tiza del número de la mujer partida.</p>`);
+    },
+  },
+  armario: {
+    accion: (api) => {
+      if (api.flag('armario')) return api.mensaje('El armario de atrezo está abierto: capas, pañuelos de colores y palomas de trapo.');
+      if (!api.flag('luz')) return api.mensaje('Un mueble alto. Notas un candado de ruedas, pero no ves los números. ' + OSCURO);
+      api.teclado({
+        titulo: 'Armario de atrezo',
+        texto: '<p class="descripcion centrar">Un candado de cuatro cifras. En la puerta, una etiqueta: <i>«Lo que el público ve»</i>.</p>',
+        correcto: CODIGO,
+        alAcertar: () => {
+          api.set('armario');
+          api.anadir('varita');
+          api.mensaje('El candado se abre. Entre capas y pañuelos de colores encuentras la <b>varita</b> de Valtieri.');
+        },
+      });
+    },
+  },
+  sierra: {
+    accion: (api) => {
+      if (api.flag('sierra')) return api.mensaje('La caja de la mujer partida está abierta y vacía.');
+      if (!api.flag('luz')) return api.mensaje('Algo largo sobre unos caballetes, con tres partes que giran. ' + OSCURO);
+      api.diales({
+        titulo: 'La mujer partida',
+        texto: '<p class="descripcion centrar">Tres secciones giratorias, cada una con un símbolo. Una placa de latón: <i>«Colóquense como las ve el respetable.»</i></p>',
+        opciones: SIMBOLOS.map((s) => ({ id: s.id, nombre: s.nombre, html: `<span class="glifo">${s.g}</span>` })),
+        correcto: ORDEN_SIERRA,
+        boton: 'Probar',
+        error: 'Las secciones giran en vacío. No ocurre nada.',
+        alAcertar: () => {
+          api.set('sierra');
+          api.anadir('llaveEscenario');
+          api.anadir('guion');
+          api.mensaje('La sección del centro se abre. Dentro hay una <b>llave grande</b> con una etiqueta, «Escenario», y unas hojas: el <b>guion del gran final</b>.');
+        },
+      });
+    },
+  },
+
+  /* ---------- Escenario ---------- */
+  telon: {
+    accion: (api) => api.mensaje('Un telón de terciopelo, pesadísimo. No se mueve ni un centímetro a mano: se maneja desde la tramoya.'),
+  },
+  tramoya: {
+    accion: (api) => {
+      if (api.flag('telon')) return api.mensaje('Las cuerdas están tensas: el telón ya está arriba.');
+      api.secuencia({
+        titulo: 'Tramoya',
+        texto: '<p class="descripcion centrar">Seis cuerdas de colores que suben a las varas del telar. Una placa: <i>«Telón: cuatro tirones»</i>.</p>',
+        botones: CUERDAS.map((c) => ({ id: c.id, nombre: c.nombre, html: c.nombre, estilo: `background:${c.c};color:${c.t};border-color:${c.c}` })),
+        correcto: ORDEN_CUERDAS,
+        alFinal: true,
+        vacio: 'Aún no has tirado de ninguna cuerda.',
+        error: 'El telón tiembla, pero no sube. Las cuerdas vuelven a su sitio.',
+        exito: '¡El telón empieza a subir!',
+        sonidoBoton: 'madera',
+        alAcertar: () => {
+          api.set('telon');
+          api.sonido('compuerta');
+          api.mensaje('El telón sube despacio. Detrás, un foco se enciende sobre el centro del escenario: el <b>Gabinete Imposible</b> de Valtieri, tal como lo dejó.');
+        },
+      });
+    },
+  },
+  palancaTrampilla: {
+    usa: ['palanca'],
+    accion: (api) => {
+      if (api.flag('trampilla')) return api.mensaje('La palanca está echada. Algo se ha abierto en el escenario.');
+      if (api.usando('palanca')) {
+        api.set('palancaPuesta');
+        api.set('trampilla');
+        api.quitar('palanca');
+        api.sonido('compuerta');
+        return api.mensaje(api.flag('telon')
+          ? 'Encajas la barra y tiras con fuerza. Un golpe seco resuena en el escenario, justo bajo el gabinete.'
+          : 'Encajas la barra y tiras con fuerza. Al otro lado del telón suena un golpe seco.');
+      }
+      api.mensaje('Una palanca con una placa: «Trampilla». Está rota: solo queda el casquillo donde iba la barra.');
+    },
+  },
+  gabinete: {
+    usa: ['varita'],
+    accion: (api) => {
+      if (!api.flag('gabinete')) {
+        if (api.usando('varita')) {
+          api.set('gabinete');
+          api.quitar('varita');
+          api.sonido('exito');
+          return api.mensaje('Das un toque de varita. Las puertas del gabinete se abren solas, como en el espectáculo. Dentro… no hay nadie.');
+        }
+        return api.mensaje('El Gabinete Imposible: un armario lacado en negro con estrellas doradas. No tiene cerradura… ni pomo.');
+      }
+      if (!api.flag('trampilla')) return api.mensaje('El gabinete está vacío. El suelo de dentro es una tapa de madera con bisagras, pero está trabada desde abajo.');
+      api.mensaje('Entras en el gabinete y la trampilla se abre bajo tus pies. Caes sobre un colchón viejo, bajo el escenario… y ves una puerta que da a la calle.');
+      api.ganar();
+    },
+  },
+  salida: {
+    accion: (api) => api.mensaje('La salida de artistas está cerrada con cadenas y tapiada desde fuera. Por aquí no se sale.'),
+  },
+};
+
+/* ======================================================================
+ * Pistas por etapas
+ * ==================================================================== */
+const etapas = [
+  {
+    id: 'manivela', hecho: (a) => a.flag('manivela'),
+    pistas: [
+      'Lee con calma la tarjeta de la chistera: habla de mirar «desde arriba».',
+      'Junto a la estantería hay una escalera de biblioteca (y un círculo dorado en el suelo). Súbete.',
+      'Desde lo alto de la escalera, mira encima de la estantería.',
+    ],
+  },
+  {
+    id: 'musica', hecho: (a) => a.flag('cajaMusica'), disponible: (a) => a.flag('manivela'),
+    pistas: [
+      'Una manivela sirve para dar cuerda a algún mecanismo pequeño de la estantería.',
+      'Coge la manivela (tecla de su hueco o clic en el inventario) y pulsa la caja de música.',
+    ],
+  },
+  {
+    id: 'proyeccion', hecho: (a) => a.flag('proyeccion'), disponible: (a) => a.flag('cajaMusica'),
+    pistas: [
+      'El cristal pintado es demasiado pequeño para verlo a simple vista. En el escritorio hay un aparato para ampliarlo.',
+      'Usa el cristal en la linterna mágica del escritorio.',
+    ],
+  },
+  {
+    id: 'taller', hecho: (a) => a.flag('puertaTaller'), disponible: (a) => a.flag('proyeccion'),
+    pistas: [
+      'La puerta de la derecha del camerino tiene un candado de palos. ¿Dónde has visto palos numerados?',
+      'La imagen proyectada está justo al lado de la puerta.',
+      'Corazones, tréboles, picas, diamantes.',
+    ],
+  },
+  {
+    id: 'llavePequena', hecho: (a) => a.flag('llavePequena'), disponible: (a) => a.flag('puertaTaller'),
+    pistas: [
+      'El taller está a oscuras, pero no todo necesita luz: algunas cosas se encuentran a tientas.',
+      'Al fondo del taller hay una figura con chaqueta. Registra sus bolsillos.',
+    ],
+  },
+  {
+    id: 'baul', hecho: (a) => a.flag('baul'), disponible: (a) => a.flag('llavePequena'),
+    pistas: [
+      'Esa llave es de candado pequeño. ¿Qué hay cerrado con un candado así en el camerino?',
+      'Usa la llave pequeña en el baúl del camerino.',
+    ],
+  },
+  {
+    id: 'caja', hecho: (a) => a.flag('cajaAbierta'), disponible: (a) => a.flag('baul'),
+    pistas: [
+      '¿Has sacado lo que hay en el baúl? Examínalo desde el inventario.',
+      'La caja rompecabezas se gira arrastrando. Mírala por todas sus caras, también por debajo.',
+      'En la base hay un botón de latón dentro de un círculo grabado. Púlsalo.',
+    ],
+  },
+  {
+    id: 'luz', hecho: (a) => a.flag('luz'), disponible: (a) => a.flag('cajaAbierta'),
+    pistas: [
+      'Un fusible… ¿dónde falta electricidad?',
+      'En el taller, en la pared junto a la puerta, hay un cuadro eléctrico. Pon ahí el fusible.',
+    ],
+  },
+  {
+    id: 'armario', hecho: (a) => a.flag('armario'), disponible: (a) => a.flag('luz'),
+    pistas: [
+      'El armario del taller pide «lo que el público ve». La base de la caja rompecabezas decía dónde se sienta el público.',
+      'Vuelve al camerino y siéntate en la butaca roja. Mira hacia las manchas doradas del suelo.',
+      'Desde la butaca, las manchas forman el número <b>4072</b>.',
+    ],
+  },
+  {
+    id: 'sierra', hecho: (a) => a.flag('sierra'), disponible: (a) => a.flag('luz'),
+    pistas: [
+      'La caja de la mujer partida se abre con tres símbolos. La pizarra del taller dibuja ese número.',
+      'La pizarra está dibujada desde bastidores; la placa pide cómo lo ve «el respetable», es decir, el público: al revés.',
+      'Luna, estrella, sol.',
+    ],
+  },
+  {
+    id: 'escenario', hecho: (a) => a.flag('puertaEscenario'), disponible: (a) => a.flag('sierra'),
+    pistas: ['La llave grande dice «Escenario». La puerta del fondo del camerino lleva ese nombre.'],
+  },
+  {
+    id: 'telon', hecho: (a) => a.flag('telon'), disponible: (a) => a.flag('puertaEscenario'),
+    pistas: [
+      'Examina el guion del gran final: el telón se sube con cuatro cuerdas y cada una es el color de algo del camerino.',
+      'El sillón es la butaca; la luz con la que escribe es la lámpara del escritorio; la que baila es la bailarina de la caja de música; las velas, las de la lámpara del techo.',
+      'Roja, verde, rosa, amarilla.',
+    ],
+  },
+  {
+    id: 'gabinete', hecho: (a) => a.flag('gabinete'), disponible: (a) => a.flag('telon') && a.flag('armario'),
+    pistas: ['El guion dice cómo se abre el gabinete.', 'Usa la varita del armario sobre el gabinete.'],
+  },
+  {
+    id: 'trampilla', hecho: (a) => a.flag('trampilla'), disponible: (a) => a.flag('telon'),
+    pistas: [
+      'Junto a las cuerdas de la tramoya hay una palanca rota.',
+      'El guion dice con qué la sustituyó Valtieri. Está en el taller.',
+      'Coge la barra del tornillo de banco (taller, con la luz encendida) y úsala en la palanca de la trampilla.',
+    ],
+  },
+  {
+    id: 'final', hecho: () => false, disponible: (a) => a.flag('gabinete') && a.flag('trampilla'),
+    pistas: ['¿Cómo desapareció Valtieri? Haz lo mismo que él.', 'Entra en el gabinete: púlsalo.'],
+  },
+];
+
+window.SALA = {
+  id: 'gabinete',
+  version: 2,
+  premium: true,
+  titulo: 'El Gabinete del Ilusionista',
+  subtitulo: 'Sala premium 3D · 60 minutos · Dificultad muy difícil',
+  duracion: 60 * 60,
+  tresEstrellas: 35 * 60,
+  ambiente: 'gabinete',
+  sonidoFinal: 'puerta',
+  montar,
+  alRender,
+  objetos,
+  hotspots,
+  etapas,
+  intro: `<p>Madrid, 1927. <b>El Gran Valtieri</b> desapareció del escenario al terminar su número más famoso, «El Gabinete Imposible». Nadie ha vuelto a entrar en su camerino… hasta esta noche.</p>
+          <p>La puerta se ha cerrado a tu espalda. El teatro abre en <b>60 minutos</b>. Aquí nada es lo que parece, y no todo está en la misma habitación.</p>
+          <p><b>Sala en 3D:</b> haz clic en la escena y la cámara seguirá a tu ratón. Anda con las <b>flechas</b> (o WASD), haz clic para usar lo que tengas delante y pulsa <b>1-6</b> para coger objetos del inventario. Con <b>Esc</b> sueltas el ratón.</p>`,
+  mensajeInicial: 'La puerta del camerino se cierra sola. Huele a polvo de escenario y a cera de vela. Haz clic en la escena para mirar alrededor con el ratón.',
+  textoFinal: '<p>Sales a la calle por la puerta de bajo el escenario. Así desapareció Valtieri: no por arte de magia, sino por una trampilla y un buen ensayo. Detrás de ti, el teatro sigue en silencio.</p>',
+};
+
+Motor.iniciar(window.SALA);
