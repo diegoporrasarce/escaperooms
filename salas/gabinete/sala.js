@@ -948,7 +948,19 @@ function montarControles(canvas) {
     const n = /^Digit([1-9])$/.exec(e.code);
     if (n) {
       const b = document.querySelectorAll('#inv .hueco')[+n[1] - 1];
-      if (b && !b.disabled) { e.preventDefault(); b.click(); }
+      if (b && !b.disabled) {
+        e.preventDefault(); b.click();
+        const enMano = !document.getElementById('btn-examinar').hidden;
+        if (enMano) ctxSala.api.mensaje(`Tienes en la mano: <b>${document.getElementById('inv-sel').textContent}</b>. Apunta a algo y haz clic para usarlo, o pulsa <b>E</b> para examinarlo.`);
+      }
+      return;
+    }
+    // E: examinar el objeto que tienes en la mano
+    if (e.code === 'KeyE') {
+      e.preventDefault();
+      const ex = document.getElementById('btn-examinar');
+      if (!ex.hidden) ex.click();
+      else ctxSala.api.mensaje('No tienes nada en la mano. Pulsa <b>1-6</b> para coger un objeto del inventario y luego <b>E</b> para examinarlo.');
     }
   });
   window.addEventListener('keyup', (e) => { teclas.delete(e.code); if (!teclas.size) pasoT = 0; });
@@ -979,10 +991,10 @@ function montar(ctx) {
   etiqueta = document.createElement('div'); etiqueta.className = 'etiqueta-3d'; cont.appendChild(etiqueta);
   mira = document.createElement('div'); mira.className = 'mira-3d'; mira.hidden = true; cont.appendChild(mira);
   aviso = document.createElement('div'); aviso.className = 'aviso-3d'; aviso.hidden = true;
-  aviso.innerHTML = '<b>Haz clic para mirar con el ratón</b><span>Clic: usar · Flechas o WASD: andar · 1-6: objetos · Esc: soltar el ratón</span>';
+  aviso.innerHTML = '<b>Haz clic para mirar con el ratón</b><span>Clic: usar · Flechas o WASD: andar · 1-6: coger objeto · E: examinarlo · Esc: soltar el ratón</span>';
   cont.appendChild(aviso);
   const ayuda = document.createElement('div'); ayuda.className = 'ayuda-3d';
-  ayuda.textContent = 'Ratón: mirar · Clic: usar · Flechas/WASD: andar · 1-6: objetos · Esc: soltar ratón';
+  ayuda.textContent = 'Ratón: mirar · Clic: usar · Flechas/WASD: andar · 1-6: coger objeto · E: examinar · Esc: soltar ratón';
   cont.appendChild(ayuda);
   const botones = document.createElement('div'); botones.className = 'botones-3d';
   btnBajar = document.createElement('button'); btnBajar.className = 'btn-mini'; btnBajar.type = 'button';
@@ -1627,7 +1639,7 @@ window.SALA = {
   etapas,
   intro: `<p>Madrid, 1927. <b>El Gran Valtieri</b> desapareció del escenario al terminar su número más famoso, «El Gabinete Imposible». Nadie ha vuelto a entrar en su camerino… hasta esta noche.</p>
           <p>La puerta se ha cerrado a tu espalda. El teatro abre en <b>60 minutos</b>. Aquí nada es lo que parece, y no todo está en la misma habitación.</p>
-          <p><b>Sala en 3D:</b> haz clic en la escena y la cámara seguirá a tu ratón. Anda con las <b>flechas</b> (o WASD), haz clic para usar lo que tengas delante y pulsa <b>1-6</b> para coger objetos del inventario. Con <b>Esc</b> sueltas el ratón.</p>`,
+          <p><b>Sala en 3D:</b> haz clic en la escena y la cámara seguirá a tu ratón. Anda con las <b>flechas</b> (o WASD), haz clic para usar lo que tengas delante pulsa <b>1-6</b> para coger un objeto del inventario y <b>E</b> para examinarlo. Con <b>Esc</b> sueltas el ratón.</p>`,
   mensajeInicial: 'La puerta del camerino se cierra sola. Huele a polvo de escenario y a cera de vela. Haz clic en la escena para mirar alrededor con el ratón.',
   textoFinal: '<p>Sales a la calle por la puerta de bajo el escenario. Así desapareció Valtieri: no por arte de magia, sino por una trampilla y un buen ensayo. Detrás de ti, el teatro sigue en silencio.</p>',
 };
