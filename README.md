@@ -76,7 +76,7 @@ la caja del revisor → lámpara en Morse `NOCHE` → horario → freno `2240` (
 - Suelos a distintas alturas: cada zona de `zonas()` lleva su altura (o una función, para la escalerilla). Los saltos entre estancias que no se recorren andando usan `teletransportar()` con un fundido. Los hotspots con `pasaje: true` se usan sin soltar el objeto de la mano.
 - Three.js copiado en `js/vendor/three/` (licencia MIT), sin build. `sala.js` es un módulo ES y arranca él mismo `Motor.iniciar`; las texturas pintadas por código están en `texturas.js`.
 - El motor admite `sala.montar(ctx)` en lugar de `sala.escena` (SVG), `sala.alRender(api)` para reflejar el estado en 3D y `sala.version` (si cambia, se descartan las partidas guardadas antiguas).
-- Controles: clic en la escena para capturar el ratón (la cámara sigue al ratón), clic para usar, flechas/WASD para andar, 1-6 para coger un objeto, E para examinarlo, Esc para soltar el ratón. En pantallas táctiles, o si el navegador no permite capturar el ratón, se mira arrastrando.
+- Controles: clic en la escena para capturar el ratón (la cámara sigue al ratón), clic para usar, flechas/WASD para andar, rueda del ratón o 1-6 para cambiar el objeto en la mano, E para examinarlo, + y − para el zoom (con prismáticos, mucho más), Esc para soltar el ratón. En pantallas táctiles, o si el navegador no permite capturar el ratón, se mira arrastrando.
 - Choques: `OBSTACULOS` y `zonas()` en `sala.js`. La zona de la butaca está bloqueada a pie para que el código solo se lea sentado.
 
 Solución:

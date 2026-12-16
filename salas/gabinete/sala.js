@@ -1234,6 +1234,22 @@ function zoom(signo) {
   capaPrismaticos.hidden = camara.fov >= 20;
 }
 
+function cambiarObjeto(dir) {
+  const huecos = [...document.querySelectorAll('#inv .hueco')].filter((b) => !b.disabled);
+  if (!huecos.length) return ctxSala.api.mensaje('No llevas nada en el inventario.');
+  const actual = huecos.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+  // posiciones: -1 = nada en la mano, 0..n-1 = cada objeto
+  let i = actual + dir;
+  if (i >= huecos.length) i = -1;
+  if (i < -1) i = huecos.length - 1;
+  if (i === -1) {
+    if (actual >= 0) huecos[actual].click();   // pulsar el que llevas lo suelta
+    ctxSala.api.mensaje('Ya no llevas nada en la mano. Gira la rueda para coger otro objeto.');
+  } else {
+    huecos[i].click();
+  }
+}
+
 function montarControles(canvas) {
   let arr = null;
   const pedirBloqueo = () => {
@@ -1275,9 +1291,16 @@ function montarControles(canvas) {
     if (clic) interactuar(objetivoEn(ndcDe(e)));
   });
   canvas.addEventListener('pointerleave', () => { if (!bloqueado) ponerHover(null); });
+  // Rueda del ratón: pasar de un objeto del inventario a otro (incluido «nada en la mano»)
+  let ruedaAcum = 0, ruedaT = 0;
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    zoom(Math.sign(e.deltaY));
+    if (!ctxSala.jugando()) return;
+    ruedaAcum += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+    const ahora = performance.now();
+    if (Math.abs(ruedaAcum) < 40 || ahora - ruedaT < 140) return;
+    cambiarObjeto(Math.sign(ruedaAcum));
+    ruedaAcum = 0; ruedaT = ahora;
   }, { passive: false });
 
   document.addEventListener('pointerlockchange', () => {
@@ -1358,10 +1381,10 @@ function montar(ctx) {
   capaPrismaticos = document.createElement('div'); capaPrismaticos.className = 'prismaticos-3d'; capaPrismaticos.hidden = true; cont.appendChild(capaPrismaticos);
   mira = document.createElement('div'); mira.className = 'mira-3d'; mira.hidden = true; cont.appendChild(mira);
   aviso = document.createElement('div'); aviso.className = 'aviso-3d'; aviso.hidden = true;
-  aviso.innerHTML = '<b>Haz clic para mirar con el ratón</b><span>Clic: usar · Flechas o WASD: andar · 1-6: coger objeto · E: examinarlo · Esc: soltar el ratón</span>';
+  aviso.innerHTML = '<b>Haz clic para mirar con el ratón</b><span>Clic: usar · Flechas o WASD: andar · Rueda o 1-6: objeto en la mano · E: examinarlo · Esc: soltar el ratón</span>';
   cont.appendChild(aviso);
   const ayuda = document.createElement('div'); ayuda.className = 'ayuda-3d';
-  ayuda.textContent = 'Ratón: mirar · Clic: usar · Flechas/WASD: andar · 1-6: coger objeto · E: examinar · Esc: soltar ratón';
+  ayuda.textContent = 'Ratón: mirar · Clic: usar · Flechas/WASD: andar · Rueda o 1-6: objeto · E: examinar · +/−: zoom · Esc: soltar ratón';
   cont.appendChild(ayuda);
   const botones = document.createElement('div'); botones.className = 'botones-3d';
   btnBajar = document.createElement('button'); btnBajar.className = 'btn-mini'; btnBajar.type = 'button';
@@ -1510,7 +1533,7 @@ function alRender(api) {
   grupoLetras.visible = enMano === 'luzNegra';
   capaUV.hidden = enMano !== 'luzNegra';
   if (enMano !== 'prismaticos' && camara.fov < 22) { camara.fov = 22; camara.updateProjectionMatrix(); capaPrismaticos.hidden = true; }
-  if (enMano !== antes && enMano === 'prismaticos') setTimeout(() => api.mensaje('Te llevas los <b>prismáticos</b> a los ojos. Acerca y aleja la vista con la <b>rueda del ratón</b> o con las teclas <b>+</b> y <b>−</b>.'), 0);
+  if (enMano !== antes && enMano === 'prismaticos') setTimeout(() => api.mensaje('Te llevas los <b>prismáticos</b> a los ojos. Acerca y aleja la vista con las teclas <b>+</b> y <b>−</b>.'), 0);
   if (enMano !== antes && enMano === 'luzNegra') setTimeout(() => api.mensaje('Enciendes la <b>luz negra</b>. Todo se tiñe de violeta… Mientras la lleves en la mano verás la tinta invisible. Las puertas y escaleras se pueden usar sin soltarla.'), 0);
   // Si recargas la página atrapado en el foso, apareces allí
   if (primerRender && f('foso') && !f('puertaOrquesta') && sueloActual === 0) colocar(2.5, -7.9, SUELO.foso, 1.35, -0.05);
@@ -1676,7 +1699,7 @@ Object.assign(objetos, {
   },
   prismaticos: {
     nombre: 'Prismáticos de teatro',
-    descripcion: 'Unos prismáticos de ópera con cachas de nácar. Con ellos en la mano puedes acercar la vista con la rueda del ratón (o con las teclas + y −).',
+    descripcion: 'Unos prismáticos de ópera con cachas de nácar. Con ellos en la mano puedes acercar y alejar la vista con las teclas + y −.',
     icono: ico('<circle cx="15" cy="28" r="9" fill="#1a1a1e" stroke="#c9a24e" stroke-width="2"/><circle cx="33" cy="28" r="9" fill="#1a1a1e" stroke="#c9a24e" stroke-width="2"/><rect x="20" y="16" width="8" height="8" fill="#c9a24e"/><circle cx="15" cy="28" r="4" fill="#4a6a9a"/><circle cx="33" cy="28" r="4" fill="#4a6a9a"/>'),
   },
   luzNegra: {
@@ -2061,7 +2084,7 @@ const hotspots = {
       if (api.flag('prismaticos')) return;
       api.set('prismaticos');
       api.anadir('prismaticos');
-      api.mensaje('Coges unos <b>prismáticos de teatro</b> con cachas de nácar. Con ellos en la mano puedes acercar mucho la vista (rueda del ratón o teclas + y −).');
+      api.mensaje('Coges unos <b>prismáticos de teatro</b> con cachas de nácar. Con ellos en la mano puedes acercar mucho la vista con las teclas <b>+</b> y <b>−</b>.');
     },
   },
   joyero: {
@@ -2217,7 +2240,7 @@ const etapas = [
     id: 'joyero', hecho: (a) => a.flag('joyero'), disponible: (a) => a.flag('palco'),
     pistas: [
       'Lee la tarjeta de la mesita del palco: habla de «lo que cuelga sobre el escenario».',
-      'Sobre el escenario cuelga la bambalina, la franja de terciopelo de arriba. En su frente hay una plaquita diminuta. Coge los prismáticos, llévalos en la mano y acerca la vista con la rueda.',
+      'Sobre el escenario cuelga la bambalina, la franja de terciopelo de arriba. En su frente hay una plaquita diminuta. Coge los prismáticos, llévalos en la mano y acerca la vista con la tecla <b>+</b>.',
       'La plaquita dice <b>5318</b>: es la combinación del joyero.',
     ],
   },
@@ -2257,7 +2280,7 @@ window.SALA = {
   etapas,
   intro: `<p>Madrid, 1927. <b>El Gran Valtieri</b> desapareció del escenario al terminar su número más famoso, «El Gabinete Imposible». Nadie ha vuelto a entrar en su camerino… hasta esta noche.</p>
           <p>La puerta se ha cerrado a tu espalda. Tienes <b>90 minutos</b> antes de que llegue el primer acomodador. Aquí nada es lo que parece, y la salida no está donde crees: el teatro entero es la sala.</p>
-          <p><b>Sala en 3D:</b> haz clic en la escena y la cámara seguirá a tu ratón. Anda con las <b>flechas</b> (o WASD), haz clic para usar lo que tengas delante pulsa <b>1-6</b> para coger un objeto del inventario y <b>E</b> para examinarlo. Con <b>Esc</b> sueltas el ratón.</p>`,
+          <p><b>Sala en 3D:</b> haz clic en la escena y la cámara seguirá a tu ratón. Anda con las <b>flechas</b> (o WASD), haz clic para usar lo que tengas delante gira la <b>rueda del ratón</b> (o pulsa <b>1-6</b>) para cambiar el objeto que llevas en la mano y <b>E</b> para examinarlo. Con <b>Esc</b> sueltas el ratón.</p>`,
   mensajeInicial: 'La puerta del camerino se cierra sola. Huele a polvo de escenario y a cera de vela. Haz clic en la escena para mirar alrededor con el ratón.',
   textoFinal: '<p>Sales al callejón por la puerta de artistas del foso. Así desapareció Valtieri: no por arte de magia, sino por una trampilla, un buen ensayo y una palabra que solo él conocía. ESFINGE: el truco de la cabeza sin cuerpo, el que nunca llegó a estrenar. Detrás de ti, el teatro sigue en silencio.</p>',
 };
