@@ -115,7 +115,7 @@ const lienzoFondoCaja = () => lienzo(512, 512, (g, w, h) => {
   g.drawImage(lienzoMadera('#6b3f22', '#2a160a', 31), 0, 0, w, h);
   g.strokeStyle = 'rgba(30,15,5,.8)'; g.lineWidth = 6; g.strokeRect(24, 24, w - 48, h - 48);
   g.fillStyle = '#ecd08a'; g.strokeStyle = '#ecd08a'; g.textAlign = 'center'; g.font = 'italic bold 38px Georgia';
-  ['El público', 'siempre ve el truco', 'desde su butaca.'].forEach((l, i) => g.fillText(l, w / 2 - 50, 150 + i * 50));
+  ['Teatro Real', '1927'].forEach((l, i) => g.fillText(l, w / 2 - 50, 170 + i * 56));
   g.font = '26px Georgia'; g.fillText('— V.', w / 2 - 50, 320);
   g.beginPath(); g.arc(w * 0.83, h * 0.78, 34, 0, Math.PI * 2); g.lineWidth = 4; g.stroke();
 });
@@ -193,9 +193,8 @@ const lienzoPizarra = (dibujo) => lienzo(1024, 640, (g, w, h) => {
   g.beginPath(); g.moveTo(x0 + ancho, y0 + alto / 2 - 20); g.lineTo(x0 + ancho + 70, y0 + alto / 2 - 30); g.moveTo(x0 + ancho, y0 + alto / 2 + 20); g.lineTo(x0 + ancho + 70, y0 + alto / 2 + 30); g.stroke();
   g.font = '120px "Segoe UI Symbol", "Noto Sans Symbols", serif';
   dibujo.forEach((s, i) => g.fillText(s, x0 + ancho / 6 + (i * ancho) / 3, y0 + alto / 2 + 42));
-  g.font = 'italic 34px Georgia';
-  g.fillText('¡Ojo! El público lo ve justo al revés.', w / 2, 520);
-  g.beginPath(); g.moveTo(w / 2 - 260, 545); g.lineTo(w / 2 + 260, 545); g.stroke();
+  g.font = 'italic 30px Georgia';
+  g.fillText('Ensayar el jueves. Que no se vean los pies.', w / 2, 525);
   g.font = '24px Georgia'; g.fillText('— V.', w - 120, 600);
 });
 
@@ -248,6 +247,56 @@ const DIBUJOS = {
     g.fillStyle = '#fff4b0'; g.beginPath(); g.moveTo(0, -150); g.quadraticCurveTo(22, -100, 0, -76); g.quadraticCurveTo(-22, -100, 0, -150); g.fill();
   },
 };
+DIBUJOS.mago = (g) => {
+  g.fillStyle = '#111'; g.fillRect(-70, -190, 140, 120); g.fillRect(-110, -78, 220, 18);
+  g.fillStyle = '#7a1420'; g.fillRect(-70, -100, 140, 18);
+  g.fillStyle = '#f3e1c8'; g.beginPath(); g.arc(0, -10, 48, 0, 7); g.fill();
+  g.fillStyle = '#111'; g.beginPath(); g.moveTo(-90, 160); g.lineTo(-60, 40); g.lineTo(60, 40); g.lineTo(90, 160); g.fill();
+  g.strokeStyle = '#111'; g.lineWidth = 10; g.beginPath(); g.moveTo(60, 70); g.lineTo(150, -20); g.stroke();
+  g.strokeStyle = '#efe6cf'; g.beginPath(); g.moveTo(138, -8); g.lineTo(150, -20); g.stroke();
+  g.fillStyle = '#d9b66a'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(150 + Math.cos(i) * 40, -40 + Math.sin(i * 2) * 30, 5, 0, 7); g.fill(); }
+};
+DIBUJOS.equilibrista = (g) => {
+  g.strokeStyle = '#d9b66a'; g.lineWidth = 4; g.beginPath(); g.moveTo(-200, 120); g.lineTo(200, 120); g.stroke();
+  g.strokeStyle = '#3a6ad0'; g.lineWidth = 12; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(0, -60); g.lineTo(0, 40); g.moveTo(0, 40); g.lineTo(-25, 118); g.moveTo(0, 40); g.lineTo(30, 118); g.moveTo(-90, -30); g.lineTo(90, -30); g.stroke();
+  g.fillStyle = '#f3e1c8'; g.beginPath(); g.arc(0, -95, 30, 0, 7); g.fill();
+  g.fillStyle = '#e05a8a'; g.beginPath(); g.arc(-110, -60, 50, Math.PI, 0); g.fill();
+  g.strokeStyle = '#3a2010'; g.lineWidth = 4; g.beginPath(); g.moveTo(-110, -60); g.lineTo(-95, -30); g.stroke();
+};
+DIBUJOS.ventrilocuo = (g) => {
+  g.fillStyle = '#f3e1c8'; g.beginPath(); g.arc(-60, -80, 50, 0, 7); g.fill();
+  g.fillStyle = '#4a3020'; g.fillRect(-120, -40, 120, 190);
+  g.fillStyle = '#f0c8a0'; g.beginPath(); g.arc(70, -20, 40, 0, 7); g.fill();
+  g.fillStyle = '#8a1a1a'; g.fillRect(40, 20, 60, 90);
+  g.fillStyle = '#111'; g.fillRect(52, -5, 36, 6); g.fillRect(60, -32, 8, 8); g.fillRect(78, -32, 8, 8);
+  g.fillStyle = '#d9b66a'; g.font = 'italic 30px Georgia'; g.fillText('«¡Hola!»', 110, -80);
+};
+const lienzoCartelArtista = (nombre, oficio, dibujo, lema, nota) => lienzo(512, 740, (g, w, h) => {
+  const fondo = g.createLinearGradient(0, 0, 0, h); fondo.addColorStop(0, '#15101f'); fondo.addColorStop(1, '#2a1424');
+  g.fillStyle = fondo; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#d9b66a'; g.lineWidth = 10; g.strokeRect(16, 16, w - 32, h - 32);
+  g.lineWidth = 2; g.strokeRect(32, 32, w - 64, h - 64);
+  g.fillStyle = '#d9b66a'; g.textAlign = 'center';
+  g.font = 'italic 28px Georgia'; g.fillText('Compañía Valtieri presenta', w / 2, 80);
+  g.font = 'bold 60px Georgia'; g.fillText(nombre, w / 2, 148);
+  g.font = 'italic 30px Georgia'; g.fillText(oficio, w / 2, 192);
+  g.save(); g.translate(w / 2, 410); DIBUJOS[dibujo](g, '#f27fa6'); g.restore();
+  g.fillStyle = '#d9b66a'; g.font = 'italic 25px Georgia';
+  lema.split('\n').forEach((l, i) => g.fillText(l, w / 2, 610 + i * 32));
+  if (nota) {
+    g.save(); g.translate(w / 2, 690); g.rotate(-0.04);
+    g.fillStyle = 'rgba(200,200,210,.85)'; g.font = 'italic 19px "Comic Sans MS", cursive';
+    nota.split('\n').forEach((l, i) => g.fillText(l, 0, i * 22 - 22));
+    g.restore();
+  }
+});
+// Etiquetas de peso: sacos y ladrillos del contrapeso
+const lienzoKg = (texto, fondo = null) => lienzo(256, 128, (g, w, h) => {
+  if (fondo) { g.fillStyle = fondo; g.fillRect(0, 0, w, h); }
+  g.fillStyle = '#efe6cf'; g.font = 'bold 74px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(texto, w / 2, h / 2 + 4);
+});
 const lienzoPosterFinal = (num, dibujo, color) => lienzo(512, 740, (g, w, h) => {
   const fondo = g.createLinearGradient(0, 0, 0, h); fondo.addColorStop(0, '#15101f'); fondo.addColorStop(1, '#2a1424');
   g.fillStyle = fondo; g.fillRect(0, 0, w, h);
@@ -301,33 +350,28 @@ const lienzoRotulo = (texto, fondo = '#1a1208', color = '#f0d48f') => lienzo(512
 });
 // Programa de mano del estreno, con el plano del patio de butacas
 const lienzoPrograma = (filas, porFila, marca) => lienzo(760, 900, (g, w, h) => {
+  // marca.col: columna dibujada (1 = la de la izquierda del dibujo)
   g.fillStyle = '#efe3c4'; g.fillRect(0, 0, w, h);
   g.strokeStyle = '#7a5a2a'; g.lineWidth = 6; g.strokeRect(14, 14, w - 28, h - 28);
   g.fillStyle = '#3a2410'; g.textAlign = 'center';
   g.font = 'italic 30px Georgia'; g.fillText('Teatro Real · Temporada de 1927', w / 2, 70);
   g.font = 'bold 50px Georgia'; g.fillText('EL GRAN VALTIERI', w / 2, 130);
-  g.font = 'italic 26px Georgia'; g.fillText('Plano del patio de butacas', w / 2, 180);
-  // escenario
-  g.fillStyle = '#7a1420'; g.fillRect(150, 215, w - 300, 56);
-  g.fillStyle = '#efe3c4'; g.font = 'bold 28px Georgia'; g.fillText('ESCENARIO', w / 2, 252);
-  const x0 = 120, paso = 44, hueco = 56, y0 = 330, pasoY = 66;
-  const xDe = (n) => x0 + (n - 1) * paso + (n > porFila / 2 ? hueco : 0);
-  g.font = 'bold 26px Georgia'; g.fillStyle = '#3a2410';
-  for (let n = 1; n <= porFila; n++) g.fillText(String(n), xDe(n) + 17, y0 - 18);
+  g.font = 'italic 25px Georgia'; g.fillText('«Así os veo cada noche, desde las tablas»', w / 2, 176);
+  const x0 = 130, paso = 44, hueco = 56, pasoY = 66, yA = 620;
+  const xDe = (k) => x0 + (k - 1) * paso + (k > porFila / 2 ? hueco : 0);
   filas.split('').forEach((f, i) => {
-    const y = y0 + i * pasoY;
+    const y = yA - i * pasoY;   // la fila A, la más cercana al escenario, abajo
     g.fillStyle = '#3a2410'; g.font = 'bold 28px Georgia';
-    g.fillText(f, x0 - 40, y + 27); g.fillText(f, xDe(porFila) + 70, y + 27);
-    for (let n = 1; n <= porFila; n++) {
-      g.fillStyle = '#9a2a34'; g.fillRect(xDe(n), y, 34, 36);
-      if (i === marca.fila && n === marca.num) {
-        g.fillStyle = '#d9a520'; g.font = 'bold 44px Georgia'; g.fillText('★', xDe(n) + 17, y + 34);
-      }
+    g.fillText(f, x0 - 42, y + 27); g.fillText(f, xDe(porFila) + 76, y + 27);
+    for (let k = 1; k <= porFila; k++) {
+      g.fillStyle = '#9a2a34'; g.fillRect(xDe(k), y, 34, 36);
+      if (i === marca.fila && k === marca.col) { g.fillStyle = '#d9a520'; g.font = 'bold 44px Georgia'; g.fillText('★', xDe(k) + 17, y + 34); }
     }
   });
+  g.fillStyle = '#7a1420'; g.fillRect(150, yA + 70, w - 300, 56);
+  g.fillStyle = '#efe3c4'; g.font = 'bold 28px Georgia'; g.fillText('ESCENARIO', w / 2, yA + 107);
   g.fillStyle = '#3a2410'; g.font = 'italic 27px Georgia';
-  g.fillText('★ Para mamá, como siempre. La llave, debajo del cojín.', w / 2, h - 110);
-  g.font = 'italic 24px Georgia'; g.fillText('— V.', w - 110, h - 60);
+  g.fillText('★ Mamá, como siempre. La llave, bajo el cojín.', w / 2, h - 70);
 });
 
-export { azar, lienzo, textura, lienzoMadera, lienzoParquet, lienzoPapel, lienzoAlfombra, lienzoCartel, lienzoProyeccion, lienzoFondoCaja, lienzoCaraCaja, lienzoLadrillo, lienzoHormigon, lienzoTablas, lienzoTelon, lienzoPizarra, lienzoCartelSalida, lienzoPosterFinal, lienzoNumerosSuelo, lienzoLetraFila, lienzoNumeroSaco, lienzoLetraUV, lienzoPlaquita, lienzoRotulo, lienzoPrograma };
+export { azar, lienzo, textura, lienzoMadera, lienzoParquet, lienzoPapel, lienzoAlfombra, lienzoCartel, lienzoProyeccion, lienzoFondoCaja, lienzoCaraCaja, lienzoLadrillo, lienzoHormigon, lienzoTablas, lienzoTelon, lienzoPizarra, lienzoCartelSalida, lienzoPosterFinal, lienzoNumerosSuelo, lienzoLetraFila, lienzoNumeroSaco, lienzoLetraUV, lienzoPlaquita, lienzoRotulo, lienzoPrograma, lienzoCartelArtista, lienzoKg };

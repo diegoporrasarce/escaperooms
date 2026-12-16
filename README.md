@@ -79,20 +79,32 @@ la caja del revisor → lámpara en Morse `NOCHE` → horario → freno `2240` (
 - Controles: clic en la escena para capturar el ratón (la cámara sigue al ratón), clic para usar, flechas/WASD para andar, rueda del ratón o 1-6 para cambiar el objeto en la mano, E para examinarlo, + y − para el zoom (con prismáticos, mucho más), Esc para soltar el ratón. En pantallas táctiles, o si el navegador no permite capturar el ratón, se mira arrastrando.
 - Choques: `OBSTACULOS` y `zonas()` en `sala.js`. La zona de la butaca está bloqueada a pie para que el código solo se lea sentado.
 
+- Diseño (versión 4): no lineal. Tras el prólogo y el telón se abren tres misterios en paralelo, cada uno con un tipo de razonamiento distinto (lógica, testigos contradictorios, perspectiva), que convergen en la puerta de la calle. Hay pistas falsas a propósito (1927, los sacos numerados del foso, la butaca C-4, los escotillones I y III).
+
 Solución:
-1. Camerino: subir a la escalera → manivela encima de la estantería → caja de música → cristal pintado → linterna mágica → proyección ♥ ♣ ♠ ♦.
-2. Puerta del taller: corazones, tréboles, picas, diamantes.
-3. Taller (a oscuras): bolsillo del maniquí → llave pequeña.
-4. Camerino: llave pequeña en el baúl → caja rompecabezas → girarla y pulsar el botón de la base → fusible.
-5. Taller: fusible en el cuadro eléctrico → luz. Coger la barra del tornillo de banco.
-6. Camerino: sentarse en la butaca → las manchas forman 4072. Taller: armario 4072 → varita.
-7. Taller: pizarra (☀ ★ ☾ desde bastidores) al revés → caja de la mujer partida: luna, estrella, sol → llave del escenario + guion.
-8. Camerino: llave en la puerta del escenario.
-9. Escenario: los carteles «El Gran Final» marcan cada tirón (I butaca roja y IV vela amarilla en el escenario, II lámpara verde en el taller, III bailarina rosa en el camerino) → cuerdas roja, verde, rosa, amarilla → sube el telón.
-10. Varita en el gabinete; barra en la palanca de la trampilla; entrar en el gabinete → caes al foso (la trampilla se cierra).
-11. Foso: los sacos de contrapeso, del que cuelga más arriba al más bajo: 2, 7, 9, 4 → portezuela 2794 → patio de butacas.
-12. Foso: mesa del regidor → programa de mano con la butaca marcada (fila C, butaca 9).
-13. Patio: butaca C-9 (números en el suelo delante de la fila A; letras de fila en los pasillos) → llave del palco → puerta del palco, al fondo a la izquierda mirando al escenario.
-14. Palco: la tarjeta habla de «lo que cuelga sobre el escenario»; con los prismáticos en la mano se lee la plaquita de la bambalina: 5318 → joyero → luz negra.
-15. Con la luz negra en la mano aparecen 7 letras: E1 techo del camerino, S2 suelo del taller, F3 espalda del gabinete, I4 pilar del foso, N5 bajo el palco, G6 antepecho del palco, E7 salida de artistas → ESFINGE.
-16. Foso: puerta de la calle → ESFINGE.
+
+Prólogo (en cualquier orden)
+1. Camerino: sentarse en la butaca roja → las manchas forman 4072 → puerta del taller.
+2. Camerino: subir a la escalera de la biblioteca → fusible encima de la estantería.
+3. Taller (a oscuras): bolsillo del maniquí → llave pequeña → baúl del camerino → caja rompecabezas → girarla y pulsar el botón de la base → llave del escenario.
+4. Taller: fusible en el cuadro → luz. Escritorio del camerino: periódico (tres testigos, uno miente) y diario de Valtieri, escrito al revés: se lee llevándolo al espejo.
+5. Taller: la pizarra (☀ ★ ☾) está dibujada desde bastidores; el público la ve al revés → mujer partida: luna, estrella, sol → manivela.
+
+El telón
+6. Escenario: manivela en el freno del contrapeso. El telón pesa 95 kg (albarán del tablón del taller); el carro ya lleva 3 ladrillos de 10 kg → faltan 65 kg con dos sacos → 25 + 40.
+
+Misterio A · lógica
+7. Orden de salida: Marga abre (su cartel), Valtieri cierra (diario), Ruiz sale justo antes que Lola (su cartel) → Marga, Ruiz, Lola, Valtieri. Taquillas 3·5·6·8 (tablón): Lola la 3 (tablón); Ruiz y Valtieri las pares (diario), Ruiz la más baja (nota del cartel de Valtieri) → Ruiz 6, Valtieri 8, Marga 5.
+8. Armario del taller 5638 → varita → gabinete → llave de la calle.
+
+Misterio B · testigos
+9. Regidor (atril, entre bastidores): el escotillón de delante del gabinete (II). Maquinista (banco del taller): no el de la tramoya (no el III). Acomodadora (taburete del patio, fila C, mirando al escenario): el de su izquierda (III). Solo con el II miente exactamente uno.
+10. Panel de la tramoya: palanca II → escalera al foso. Una palanca equivocada atasca el panel un minuto.
+
+Misterio C · perspectiva
+11. Baúl de vestuario: programa de mano. El plano está dibujado desde el escenario (escenario abajo); la estrella está en la 4.ª butaca por la izquierda del dibujo, fila C → para quien se sienta es la butaca 9 (la C-4 es la trampa).
+12. Patio: cojín de la C-9 → llave del palco → palco: tarjeta («arriba, en pequeñito») + prismáticos → plaquita de la bambalina 5318 → joyero → luz negra.
+13. Con la luz negra en la mano: E1 techo del camerino, S2 suelo del taller, F3 espalda del gabinete, I4 pilar del foso, N5 bajo el palco, G6 antepecho del palco, E7 salida de artistas → ESFINGE.
+
+Final
+14. Foso: puerta de la calle → llave de la calle + ESFINGE.

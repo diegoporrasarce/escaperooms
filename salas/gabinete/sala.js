@@ -1,37 +1,27 @@
 /*
- * Sala premium 3D: El Gabinete del Ilusionista (tres habitaciones)
+ * Sala premium 3D: El Gabinete del Ilusionista (seis estancias)
  *
- *   CAMERINO ── puerta derecha ──► TALLER (a oscuras)
- *      │
- *   puerta del fondo
- *      ▼
- *   ESCENARIO (telón cerrado)
+ * Diseño no lineal: tras el telón se abren tres misterios que se resuelven en cualquier orden
+ * y que convergen en la puerta de la calle (llave + palabra, en el foso).
  *
- * Cadena de puzles (con idas y vueltas):
- *   [Camerino] escalera ─► manivela (encima de la estantería) ─► caja de música ─► cristal pintado
- *   [Camerino] cristal ─► linterna mágica ─► proyección ♥ ♣ ♠ ♦ ─► candado de la puerta del taller
- *   [Taller]   a oscuras: bolsillo del maniquí ─► llave pequeña
- *   [Camerino] llave pequeña ─► baúl ─► caja rompecabezas (girarla, botón en la base) ─► fusible + «el público ve el truco desde su butaca»
- *   [Taller]   fusible ─► cuadro eléctrico ─► luz: pizarra, armario, caja de la mujer partida, barra del tornillo de banco
- *   [Camerino] sentarse en la butaca ─► las manchas forman 4072
- *   [Taller]   armario 4072 ─► varita · caja partida (pizarra al revés: ☾ ★ ☀) ─► llave del escenario + guion
- *   [Camerino] llave ─► puerta del escenario · el guion pide colores de cosas del camerino
- *   [Escenario] cuerdas roja, verde, rosa, amarilla ─► sube el telón ─► gabinete imposible
- *   [Escenario] varita ─► abre el gabinete · barra del taller ─► palanca de la trampilla ─► entrar en el gabinete
- *
- * Segundo acto (el teatro entero):
- *   [Foso]   caes por la trampilla, que se cierra. Sacos de contrapeso numerados a distintas alturas ─► 2794 ─► portezuela al patio
- *   [Foso]   mesa del regidor ─► programa de mano con una butaca marcada (fila C, butaca 9)
- *   [Patio]  butaca C-9 ─► llave del palco · escalerilla de vuelta al escenario
- *   [Palco]  tarjeta: «lo que cuelga sobre el escenario» · prismáticos ─► plaquita diminuta en la bambalina: 5318 ─► joyero ─► luz negra
- *   [Todo]   con la luz negra en la mano aparecen 7 letras numeradas por todo el teatro ─► ESFINGE
- *   [Foso]   puerta de la calle: ESFINGE ─► fuera
+ *   Prólogo (camerino y taller, en paralelo):
+ *     · butaca roja: anamorfosis 4072 ─► taller            · escalera de la biblioteca ─► fusible
+ *     · maniquí (a oscuras) ─► llave pequeña ─► baúl ─► caja rompecabezas ─► llave del escenario
+ *     · escritorio ─► periódico (tres testigos, uno miente) + diario escrito en espejo (léelo en el espejo)
+ *     · fusible ─► luz del taller ─► tablón, pizarra, banco (testigo), armario, mujer partida
+ *   El telón (física): manivela de la mujer partida (pizarra vista por el público) + contrapeso:
+ *     telón 95 kg (albarán) − 3 ladrillos de 10 kg = 65 ─► sacos de 25 y 40
+ *   Misterio A (lógica): orden de salida + taquillas (tablón, diario, 4 carteles) ─► 5638 ─► varita ─► gabinete ─► llave de la calle
+ *   Misterio B (testigos): regidor (atril), maquinista (banco), acomodadora (patio) ─► solo con el II miente uno ─► foso
+ *   Misterio C (perspectiva): programa dibujado desde el escenario ─► butaca C-9 ─► palco ─► prismáticos 5318 ─► luz negra ─► ESFINGE
+ *   Pistas falsas: 1927 por todas partes, sacos numerados del foso, butaca C-4, escotillones I y III.
  */
 import * as THREE from '../../js/vendor/three/three.module.js';
 import {
   azar, textura, lienzoMadera, lienzoParquet, lienzoPapel, lienzoAlfombra, lienzoCartel, lienzoProyeccion,
   lienzoFondoCaja, lienzoCaraCaja, lienzoLadrillo, lienzoHormigon, lienzoTablas, lienzoTelon, lienzoPizarra, lienzoCartelSalida, lienzoPosterFinal,
   lienzoNumerosSuelo, lienzoLetraFila, lienzoNumeroSaco, lienzoLetraUV, lienzoPlaquita, lienzoRotulo, lienzoPrograma,
+  lienzoCartelArtista, lienzoKg,
 } from './texturas.js';
 
 const CODIGO = '4072';
@@ -59,14 +49,27 @@ const CUERDAS = [
   { id: 'verde', c: '#1f7a3a', t: '#fff', nombre: 'Verde' },
 ];
 const ORDEN_CUERDAS = ['rojo', 'verde', 'rosa', 'amarillo'];
-// Carteles del «Gran Final» repartidos por el teatro: tirón, dibujo y color
+// Carteles de la compañía: cada uno con un dato del orden de la función o de las taquillas
 const CARTELES = [
-  { num: 'I', dibujo: 'butaca', color: '#d0142c', sala: 'escenario', pos: [0.2, 1.9, -3.022], ry: Math.PI },
-  { num: 'II', dibujo: 'lampara', color: '#1fa84e', sala: 'taller', pos: [4.022, 1.75, -1.6], ry: Math.PI / 2 },
-  { num: 'III', dibujo: 'bailarina', color: '#f27fa6', sala: 'camerino', pos: [-2.4, 1.75, 2.985], ry: Math.PI },
-  { num: 'IV', dibujo: 'vela', color: '#ffcc1a', sala: 'escenario', pos: [-2.985, 1.85, -6.7], ry: Math.PI / 2 },
+  { nombre: 'Ruiz', oficio: 'el ventrílocuo, y Don Braulio', dibujo: 'ventrilocuo', lema: 'Salen a escena justo antes\nque la bailarina.', sala: 'escenario', pos: [0.2, 1.9, -3.022], ry: Math.PI },
+  { nombre: 'Marga', oficio: 'la equilibrista', dibujo: 'equilibrista', lema: '¡La que abre la función\ncada noche!', sala: 'taller', pos: [4.022, 1.75, -1.6], ry: Math.PI / 2 },
+  { nombre: 'Lola', oficio: 'la bailarina', dibujo: 'bailarina', lema: 'Gira como la de tu\ncaja de música.', nota: 'Lola: estreno 1927', sala: 'camerino', pos: [-2.4, 1.75, 2.985], ry: Math.PI },
+  { nombre: 'Valtieri', oficio: 'el gran ilusionista', dibujo: 'mago', lema: 'El Gabinete Imposible', nota: 'Al ventrílocuo, la taquilla par más baja.\nQue no se queje. — V.', sala: 'escenario', pos: [-2.985, 1.85, -6.7], ry: Math.PI / 2 },
 ];
-const imgCartel = (c) => lienzoPosterFinal(c.num, c.dibujo, c.color).toDataURL();
+const lienzoCartelDe = (c) => lienzoCartelArtista(c.nombre, c.oficio, c.dibujo, c.lema, c.nota);
+const imgCartel = (c) => lienzoCartelDe(c).toDataURL();
+
+// Primer acto
+const CODIGO_TALLER = '4072';          // anamorfosis, desde la butaca
+const CODIGO_TAQUILLAS = '5638';       // lógica: taquillas en el orden de salida
+// Telón: pesa 95 kg (albarán del taller); el carro ya lleva 3 ladrillos de 10 kg; caben 2 sacos
+const PESO_TELON = 95, LADRILLOS = 3;
+const SACOS = [15, 20, 25, 35, 40];    // solo 25 + 40 completan 95 con 2 sacos
+const SACOS_BUENOS = [25, 40];
+// Escotillones: el regidor dice «delante del gabinete» (II), el maquinista «no el de la tramoya» (I o II),
+// la acomodadora «el de mi izquierda» desde la fila C (III). Solo con II miente exactamente uno.
+const ESCOTILLONES = [0.3, 2.5, 4.7];
+const ESCOTILLON_BUENO = 1;
 
 const PUNTOS = {
   escalera: { pos: [3.05, 2.72, -1.25], mira: [3.85, 2.2, -1.95], suelo: [2.55, -0.95] },
@@ -86,7 +89,8 @@ const CONTRAPESOS = [
   { n: '4', x: 4.4, z: -4.9, y: -2.6 },
 ];
 const FILAS = 'ABCDEF', POR_FILA = 12;
-const BUTACA = { fila: 2, num: 9 };  // fila C, butaca 9
+const BUTACA = { fila: 2, num: 9 };  // fila C, butaca 9 (en el plano, dibujado desde el escenario, es la 4.ª por la izquierda)
+const MARCA_PLANO = { fila: 2, col: 13 - BUTACA.num };
 // Butacas numeradas como las ve el público mirando al escenario: la 1 a la izquierda (x grande)
 const xButaca = (n) => (n <= POR_FILA / 2 ? 6.9 - (n - 1) * 0.6 : 1.1 - (n - 7) * 0.6);
 const zFila = (f) => -13.4 - f * 1.05;
@@ -421,12 +425,11 @@ function construirEstanteria() {
   registrar(g, 'estanteria', 'Estantería');
 
   const mv = new THREE.Group(); mv.position.set(3.84, 2.225, -1.95); escena.add(mv);
-  const eje = cil(0.008, 0.008, 0.16, M.laton, 0, 0.008, 0, mv, 10); eje.rotation.x = Math.PI / 2;
-  caja(0.012, 0.012, 0.09, M.laton, 0, 0.008, 0.125, mv).rotation.y = Math.PI / 2;
-  const asa = cil(0.012, 0.012, 0.05, M.madera, 0.045, 0.02, 0.08, mv, 10); asa.rotation.z = Math.PI / 2;
+  const fu = cil(0.022, 0.022, 0.12, new THREE.MeshStandardMaterial({ color: '#d8cfb8', roughness: 0.4 }), 0, 0.022, 0, mv, 12); fu.rotation.x = Math.PI / 2;
+  for (const z of [-0.07, 0.07]) { const c = cil(0.025, 0.025, 0.03, M.laton, 0, 0.022, z, mv, 12); c.rotation.x = Math.PI / 2; }
   const polvo = plano(0.36, 0.5, new THREE.MeshStandardMaterial({ color: '#6a5a48', transparent: true, opacity: 0.35, roughness: 1 }), escena);
   polvo.rotation.x = -Math.PI / 2; polvo.position.set(3.82, 2.217, -1.7);
-  registrar(mv, 'manivela', 'Manivela');
+  registrar(mv, 'fusibleArriba', 'Fusible');
   piezas.manivela = mv;
 
   // escalera de biblioteca
@@ -686,6 +689,15 @@ function construirTaller() {
   caja(0.08, 0.06, 0.02, M.laton, 0.08, 1.25, 0.17, mq);
   registrar(mq, 'maniqui', 'Maniquí');
 
+  // tablón de avisos (pared sur)
+  const tb = new THREE.Group(); tb.position.set(7.6, 1.7, 2.955); escena.add(tb);
+  caja(1.3, 0.9, 0.03, new THREE.MeshStandardMaterial({ color: '#8a6a3a', roughness: 1 }), 0, 0, 0, tb);
+  [[-0.38, 0.18, 0.05], [0.05, 0.2, -0.04], [0.42, 0.12, 0.08], [-0.25, -0.22, -0.06], [0.3, -0.24, 0.03]].forEach(([x, y, r]) => {
+    const h = plano(0.3, 0.34, new THREE.MeshStandardMaterial({ color: '#efe6cf', roughness: 1 }), tb);
+    h.position.set(x, y, -0.018); h.rotation.set(0, Math.PI, r);
+  });
+  registrar(tb, 'tablon', 'Tablón de avisos');
+
   // cajas apiladas de decorado
   caja(0.7, 0.6, 0.6, M.madera, 4.75, 0.3, -2.5, escena);
   caja(0.5, 0.45, 0.5, M.madera, 4.8, 0.83, -2.5, escena).rotation.y = 0.3;
@@ -741,15 +753,67 @@ function construirEscenario() {
   aplique.position.set(7.85, 2.88, -4.6); escena.add(aplique);
   const luzTramoya = new THREE.PointLight('#ffc98a', 5, 4.5, 1.6); luzTramoya.position.set(7.6, 2.8, -4.6); escena.add(luzTramoya);
 
-  // palanca de la trampilla (junto a la tramoya)
-  const pl = new THREE.Group(); pl.position.set(7.88, 1.15, -3.85); escena.add(pl);
-  caja(0.1, 0.4, 0.3, M.hierro, 0, 0, 0, pl);
-  cil(0.03, 0.03, 0.06, M.negro, -0.06, 0.05, 0, pl, 12).rotation.z = Math.PI / 2;
-  const barra = new THREE.Group(); barra.position.set(-0.08, 0.05, 0); pl.add(barra);
-  const b1 = cil(0.012, 0.012, 0.46, M.hierro, 0, 0.2, 0, barra, 10); b1.rotation.z = 0.2;
-  piezas.barraPalanca = barra;
-  const placa = plano(0.28, 0.08, new THREE.MeshBasicMaterial({ color: '#c9a24e' }), pl); placa.position.set(-0.052, -0.14, 0); placa.rotation.y = -Math.PI / 2;
-  registrar(pl, 'palancaTrampilla', 'Palanca de la trampilla');
+  // panel de los escotillones (junto a la tramoya): tres palancas
+  const pl = new THREE.Group(); pl.position.set(7.88, 1.2, -3.85); escena.add(pl);
+  caja(0.1, 0.5, 0.48, M.hierro, 0, 0, 0, pl);
+  piezas.palancasEsc = [-0.15, 0, 0.15].map((z, i) => {
+    const pv = new THREE.Group(); pv.position.set(-0.07, 0.02, z); pl.add(pv);
+    const b = cil(0.012, 0.012, 0.3, M.laton, 0, 0.13, 0, pv, 8); b.rotation.z = 0.25;
+    const bola = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 10), M.negro); bola.position.set(-0.035, 0.27, 0); pv.add(bola);
+    const n = plano(0.09, 0.09, new THREE.MeshBasicMaterial({ map: textura(lienzoLetraFila(['I', 'II', 'III'][i])) }), pl);
+    n.position.set(-0.052, -0.17, z); n.rotation.y = -Math.PI / 2;
+    return pv;
+  });
+  registrar(pl, 'panelEscotillones', 'Panel de los escotillones');
+
+  // carro del contrapeso del telón: tres ladrillos de 10 kg, dos ganchos libres y el freno
+  const cp = new THREE.Group(); cp.position.set(7.72, 0, -6.95); escena.add(cp);
+  for (const z of [-0.2, 0.2]) caja(0.05, 3.4, 0.05, M.hierro, 0.1, 1.7, z, cp);
+  caja(0.3, 0.04, 0.36, M.hierro, 0, 0.3, 0, cp);
+  const kg10 = new THREE.MeshBasicMaterial({ map: textura(lienzoKg('10 kg', '#2b2b2e')) });
+  for (let i = 0; i < LADRILLOS; i++) {
+    caja(0.24, 0.1, 0.3, M.hierro, 0, 0.375 + i * 0.105, 0, cp);
+    const e = plano(0.16, 0.08, kg10, cp); e.position.set(-0.121, 0.375 + i * 0.105, 0); e.rotation.y = -Math.PI / 2;
+  }
+  caja(0.04, 0.5, 0.04, M.hierro, 0, 0.92, 0, cp);
+  for (const z of [-0.09, 0.09]) { const g = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.008, 6, 14, Math.PI * 1.3), M.laton); g.position.set(-0.03, 1.15, z); g.rotation.y = Math.PI / 2; cp.add(g); }
+  piezas.sacosCargados = new THREE.Group(); cp.add(piezas.sacosCargados);
+  for (const z of [-0.09, 0.09]) cil(0.11, 0.13, 0.34, M.saco, -0.03, 0.95, z, piezas.sacosCargados, 12);
+  caja(0.08, 0.1, 0.1, M.laton, -0.05, 1.55, 0.2, cp);   // casquillo del freno
+  piezas.manivelaFreno = new THREE.Group(); piezas.manivelaFreno.position.set(-0.1, 1.55, 0.2); cp.add(piezas.manivelaFreno);
+  cil(0.01, 0.01, 0.12, M.laton, -0.06, 0, 0, piezas.manivelaFreno, 8).rotation.z = Math.PI / 2;
+  cil(0.014, 0.014, 0.08, M.madera, -0.12, 0.04, 0, piezas.manivelaFreno, 8);
+  const placa = plano(0.3, 0.12, new THREE.MeshBasicMaterial({ map: textura(lienzoRotulo('CONTRAPESO')) }), cp);
+  placa.position.set(-0.02, 1.85, 0); placa.rotation.y = -Math.PI / 2;
+  const lt = new THREE.PointLight('#ffd9a0', 5, 3.2, 1.6); lt.position.set(-0.7, 2.1, 0); cp.add(lt);
+  const bomb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), new THREE.MeshBasicMaterial({ color: '#fff0c8' })); bomb.position.set(-0.25, 2.1, 0); cp.add(bomb);
+  registrar(cp, 'contrapesoTelon', 'Contrapeso del telón');
+
+  // sacos de lastre junto a la pared del camerino, cada uno con su peso pintado
+  piezas.sacosFila = {};
+  SACOS.forEach((kg, i) => {
+    const g = new THREE.Group(); g.position.set(4.3 + i * 0.7, 0, -3.3); escena.add(g);
+    cil(0.17, 0.21, 0.5, M.saco, 0, 0.25, 0, g, 14);
+    const e = plano(0.22, 0.11, new THREE.MeshBasicMaterial({ map: textura(lienzoKg(kg + ' kg')), transparent: true }), g);
+    e.position.set(0, 0.28, -0.2); e.rotation.y = Math.PI;
+    registrar(g, 'sacosTelon', 'Saco de lastre');
+    piezas.sacosFila[kg] = g;
+  });
+
+  // atril del regidor
+  const at = new THREE.Group(); at.position.set(0.4, 0, -6.9); escena.add(at);
+  cil(0.03, 0.03, 1.1, M.hierro, 0, 0.55, 0, at, 8);
+  const tabla = caja(0.5, 0.03, 0.36, M.madera, 0, 1.12, 0, at); tabla.rotation.x = -0.5;
+  const hoja = plano(0.3, 0.38, new THREE.MeshStandardMaterial({ color: '#efe6cf', roughness: 1 }), at);
+  hoja.position.set(0, 1.145, 0.01); hoja.rotation.x = -Math.PI / 2 + 0.5;
+  registrar(at, 'atril', 'Atril del regidor');
+
+  // baúl de vestuario
+  const bv = new THREE.Group(); bv.position.set(-2.45, 0, -6.6); escena.add(bv);
+  caja(0.95, 0.5, 0.6, M.madera, 0, 0.25, 0, bv);
+  caja(0.97, 0.06, 0.62, M.maderaOsc, 0, 0.53, 0, bv);
+  caja(0.04, 0.1, 0.62, M.laton, -0.3, 0.3, 0, bv); caja(0.04, 0.1, 0.62, M.laton, 0.3, 0.3, 0, bv);
+  registrar(bv, 'baulVestuario', 'Baúl de vestuario');
 
   // salida de artistas (tapiada)
   const sa = new THREE.Group(); escena.add(sa);
@@ -790,6 +854,20 @@ function construirEscenario() {
   piezas.agujero.rotation.x = -Math.PI / 2; piezas.agujero.position.set(0, 0.085, 0); piezas.agujero.visible = false; gb.add(piezas.agujero);
   registrar(gb, 'gabinete', 'Gabinete imposible');
 
+  // tres escotillones delante del gabinete
+  piezas.escotillones = ESCOTILLONES.map((x, i) => {
+    const g = new THREE.Group(); escena.add(g);
+    const pv = new THREE.Group(); pv.position.set(x - 0.4, 0.016, -10.35); g.add(pv);
+    caja(0.8, 0.03, 0.6, M.maderaOsc, 0.4, 0, 0, pv);
+    caja(0.06, 0.01, 0.06, M.laton, 0.7, 0.02, 0, pv);
+    const hueco = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.6), new THREE.MeshBasicMaterial({ color: '#000' }));
+    hueco.rotation.x = -Math.PI / 2; hueco.position.set(x, 0.006, -10.35); hueco.visible = false; g.add(hueco);
+    const n = plano(0.2, 0.2, new THREE.MeshBasicMaterial({ map: textura(lienzoLetraFila(['I', 'II', 'III'][i])) }), g);
+    n.rotation.x = -Math.PI / 2; n.position.set(x, 0.007, -9.92);
+    registrar(g, 'escotillon' + i, 'Escotillón ' + ['I', 'II', 'III'][i]);
+    return { pv, hueco };
+  });
+
   // candilejas y foco cenital sobre el gabinete
   piezas.candilejas = new THREE.MeshBasicMaterial({ color: '#3a2a10' });
   for (let x = -2.6; x <= 7.6; x += 0.5) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), piezas.candilejas); c.position.set(x, 0.04, -10.92); escena.add(c); }
@@ -804,10 +882,10 @@ function construirCarteles() {
   CARTELES.forEach((c, i) => {
     const g = new THREE.Group(); g.position.set(...c.pos); g.rotation.y = c.ry; grupos[c.sala].add(g);
     caja(0.7, 1.0, 0.03, M.laton, 0, 0, 0, g);
-    const lam = plano(0.64, 0.925, new THREE.MeshStandardMaterial({ map: textura(lienzoPosterFinal(c.num, c.dibujo, c.color)), roughness: 0.7, emissive: '#ffffff', emissiveIntensity: 0.4 }), g);
+    const lam = plano(0.64, 0.925, new THREE.MeshStandardMaterial({ map: textura(lienzoCartelDe(c)), roughness: 0.7, emissive: '#ffffff', emissiveIntensity: 0.4 }), g);
     lam.position.z = 0.017;
     lam.material.emissiveMap = lam.material.map;
-    registrar(g, 'cartel' + i, 'Cartel: El Gran Final · ' + c.num);
+    registrar(g, 'cartel' + i, 'Cartel: ' + c.nombre);
   });
 }
 
@@ -856,8 +934,14 @@ function construirFoso() {
       const n = plano(0.2, 0.2, mat, g);
       n.position.set(c.x + Math.sin(a) * 0.195, c.y, c.z + Math.cos(a) * 0.195); n.rotation.y = a;
     }
-    registrar(g, 'contrapeso', 'Saco de contrapeso');
+    registrar(g, 'sacoFoso', 'Saco de arena');
   });
+
+  // escalera de mano que sube al escotillón II
+  const ef = new THREE.Group(); escena.add(ef);
+  for (const x of [2.3, 2.7]) cil(0.025, 0.025, 3.4, M.madera, x, Y + 1.7, -10.55, ef, 8);
+  for (let y = Y + 0.3; y < 0; y += 0.32) { const r = cil(0.018, 0.018, 0.4, M.madera, 2.5, y, -10.55, ef, 8); r.rotation.z = Math.PI / 2; }
+  registrar(ef, 'escalaFoso', 'Escalera al escenario');
 
   // mesa del regidor
   const m = new THREE.Group(); m.position.set(6.9, Y, -3.75); escena.add(m);
@@ -931,6 +1015,14 @@ function construirPatio() {
     const l = new THREE.PointLight('#ffcf9a', 22, 15, 1.3); l.position.set(x, 4.6, z); escena.add(l);
     const a = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), new THREE.MeshBasicMaterial({ color: '#ffe2b0' })); a.position.set(x, 5.0, z); escena.add(a);
   });
+
+  // taburete de la acomodadora, con su declaración
+  const tf = new THREE.Group(); tf.position.set(7.5, Y, -11.65); escena.add(tf);
+  cil(0.17, 0.17, 0.05, M.terciopelo, 0, 0.62, 0, tf, 16);
+  for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; caja(0.03, 0.6, 0.03, M.maderaOsc, Math.cos(a) * 0.12, 0.3, Math.sin(a) * 0.12, tf); }
+  const pa = plano(0.16, 0.22, new THREE.MeshStandardMaterial({ color: '#efe6cf', roughness: 1 }), tf);
+  pa.rotation.x = -Math.PI / 2; pa.rotation.z = 0.4; pa.position.y = 0.648;
+  registrar(tf, 'taburete', 'Taburete de la acomodadora');
 
   // portezuela del foso, en el frente del escenario
   const pf = new THREE.Group(); escena.add(pf);
@@ -1030,6 +1122,11 @@ const OBSTACULOS = [
   [-2.85, -1.95, -4.1, -3.3],    // cajas entre bastidores
   [7.6, 8, -6.3, -3.7],          // tramoya y palanca
   [1.9, 3.1, -9.8, -8.8],        // gabinete
+  [3.95, 7.4, -3.6, -3.0],       // sacos de lastre
+  [7.45, 8, -7.3, -6.55],        // carro del contrapeso
+  [0.2, 0.6, -7.1, -6.7],        // atril del regidor
+  [-2.95, -1.95, -6.95, -6.25],  // baúl de vestuario
+  [7.3, 7.7, -11.85, -11.45, SUELO.patio], // taburete de la acomodadora
   // foso
   [-0.66, -0.34, -7.16, -6.84, SUELO.foso], [5.34, 5.66, -7.16, -6.84, SUELO.foso], // pilares
   [6.35, 7.45, -4.1, -3.4, SUELO.foso],      // mesa del regidor
@@ -1493,12 +1590,10 @@ function montar(ctx) {
 function alRender(api) {
   if (!escena) return;
   const f = (k) => api.flag(k);
-  piezas.manivela.visible = !f('manivela');
+  piezas.manivela.visible = !f('fusibleCogido');
   hacia(piezas.tapaMusica, 'rotation', 'z', f('cajaMusica') ? 1.9 : 0);
   piezas.bailarina.visible = f('cajaMusica');
-  piezas.proyeccion.visible = f('proyeccion');
-  piezas.lente.material.emissive.set(f('proyeccion') ? '#ffe0a0' : '#000000');
-  piezas.lente.userData.emisivo = piezas.lente.material.emissive.clone();
+  piezas.proyeccion.visible = false;
   hacia(piezas.puertaTaller.piv, 'rotation', 'y', f('puertaTaller') ? 1.5 : 0);
   hacia(piezas.puertaEscenario.piv, 'rotation', 'y', f('puertaEscenario') ? 1.5 : 0);
   hacia(piezas.tapaBaul, 'rotation', 'x', f('baul') ? -1.95 : 0);
@@ -1511,7 +1606,6 @@ function alRender(api) {
   piezas.emergencia.intensity = luz ? 0 : 1.6;
   piezas.bombilla.material.color.set(luz ? '#fff3d0' : '#3a3328');
   piezas.fusibleCuadro.visible = luz;
-  piezas.barraTornillo.visible = !f('barra');
   piezas.candadoArmario.visible = !f('armario');
   piezas.hojasArmario.forEach((h, i) => hacia(h, 'rotation', 'y', f('armario') ? (i === 0 ? 1.3 : -1.3) : 0));
   hacia(piezas.tapaSierra, 'rotation', 'x', f('sierra') ? -1.9 : 0);
@@ -1520,11 +1614,17 @@ function alRender(api) {
   piezas.focoEscena.intensity = f('telon') ? 160 : 0;
   piezas.candilejas.color.set(f('telon') ? '#ffcf7a' : '#3a2a10');
   piezas.puertasGabinete.forEach((p, i) => hacia(p, 'rotation', 'y', f('gabinete') ? (i === 0 ? -1.9 : 1.9) : 0));
-  piezas.barraPalanca.visible = f('palancaPuesta');
-  hacia(piezas.barraPalanca, 'rotation', 'z', f('trampilla') ? -1.2 : 0);
-  const abierta = f('trampilla') && !f('foso');   // al caer, la trampilla se cierra con un muelle
-  hacia(piezas.trampilla, 'rotation', 'x', abierta ? 1.4 : 0);
-  piezas.agujero.visible = abierta;
+  piezas.agujero.visible = false;
+  piezas.escotillones.forEach((e, i) => {
+    const ab = f('escotillon') && i === ESCOTILLON_BUENO;
+    hacia(e.pv, 'rotation', 'z', ab ? 1.75 : 0);
+    e.hueco.visible = ab;
+  });
+  piezas.palancasEsc.forEach((p, i) => hacia(p, 'rotation', 'z', f('escotillon') && i === ESCOTILLON_BUENO ? -0.9 : 0));
+  piezas.sacosCargados.visible = f('telon');
+  SACOS_BUENOS.forEach((k) => { piezas.sacosFila[k].visible = !f('telon'); });
+  piezas.manivelaFreno.visible = f('freno');
+  hacia(piezas.manivelaFreno, 'rotation', 'x', f('telon') ? 2.5 : 0);
   // segundo acto
   hacia(piezas.tapaJoyero, 'rotation', 'x', f('joyero') ? -1.8 : 0);
   piezas.prismaticos.visible = !f('prismaticos');
@@ -1535,8 +1635,6 @@ function alRender(api) {
   if (enMano !== 'prismaticos' && camara.fov < 22) { camara.fov = 22; camara.updateProjectionMatrix(); capaPrismaticos.hidden = true; }
   if (enMano !== antes && enMano === 'prismaticos') setTimeout(() => api.mensaje('Te llevas los <b>prismáticos</b> a los ojos. Acerca y aleja la vista con las teclas <b>+</b> y <b>−</b>.'), 0);
   if (enMano !== antes && enMano === 'luzNegra') setTimeout(() => api.mensaje('Enciendes la <b>luz negra</b>. Todo se tiñe de violeta… Mientras la lleves en la mano verás la tinta invisible. Las puertas y escaleras se pueden usar sin soltarla.'), 0);
-  // Si recargas la página atrapado en el foso, apareces allí
-  if (primerRender && f('foso') && !f('puertaOrquesta') && sueloActual === 0) colocar(2.5, -7.9, SUELO.foso, 1.35, -0.05);
   sombras = Math.max(sombras, 2);
   actualizarSalas();
   primerRender = false;
@@ -1598,12 +1696,12 @@ function visorCaja(c, api) {
     if (hit.object === boton) {
       abierto = true;
       api.sonido('exito');
-      est.innerHTML = '¡Clic! Un cajoncito secreto se desliza por un lateral. Dentro hay un <b>fusible</b> de porcelana.';
+      est.innerHTML = '¡Clic! Un cajoncito secreto se desliza por un lateral. Dentro hay una llave grande.';
       setTimeout(() => {
         api.set('cajaAbierta');
         api.quitar('caja');
-        api.anadir('fusible');
-        api.mensaje('La caja rompecabezas se abre por fin. Te guardas un <b>fusible</b>. En la base seguía grabada la frase: «El público siempre ve el truco desde su butaca».');
+        api.anadir('llaveEscenario');
+        api.mensaje('La caja rompecabezas se abre por fin. Dentro hay una <b>llave grande</b> con una etiqueta: «Escenario».');
       }, 1200);
     } else {
       api.sonido('madera');
@@ -1629,15 +1727,17 @@ function visorCaja(c, api) {
  * ==================================================================== */
 const ico = (svg) => `<svg viewBox="0 0 48 48">${svg}</svg>`;
 const objetos = {
-  manivela: {
-    nombre: 'Manivela',
-    descripcion: 'Una manivela de latón con mango de madera. Parece de algún mecanismo pequeño.',
-    icono: ico('<path d="M10 34h18" stroke="#c9a24e" stroke-width="4" stroke-linecap="round"/><path d="M28 34V16" stroke="#c9a24e" stroke-width="4" stroke-linecap="round"/><rect x="24" y="8" width="8" height="12" rx="3" fill="#7a4a24"/>'),
+  fusible: {
+    nombre: 'Fusible',
+    descripcion: 'Un fusible de porcelana con casquillos de latón. Bastante antiguo, pero parece en buen estado.',
+    icono: ico('<rect x="12" y="18" width="24" height="12" rx="5" fill="#d8cfb8"/><rect x="6" y="20" width="7" height="8" rx="2" fill="#c9a24e"/><rect x="35" y="20" width="7" height="8" rx="2" fill="#c9a24e"/>'),
   },
-  cristal: {
-    nombre: 'Cristal pintado',
-    descripcion: 'Una placa de cristal enmarcada en madera, pintada con figuras diminutas imposibles de distinguir a simple vista.',
-    icono: ico('<rect x="6" y="14" width="36" height="20" rx="2" fill="#3a2214"/><rect x="10" y="17" width="28" height="14" fill="#9fc4d8" opacity=".6"/><circle cx="17" cy="24" r="3" fill="#b3121f"/><circle cx="31" cy="24" r="3" fill="#111"/>'),
+  diario: {
+    nombre: 'Diario de Valtieri',
+    descripcion: 'Un cuaderno de tapas negras. La última página está escrita con una letra muy rara.',
+    icono: ico('<rect x="10" y="7" width="28" height="34" rx="2" fill="#1a1a1e"/><rect x="13" y="10" width="22" height="28" fill="#efe6cf"/><path d="M17 16h14M17 21h12M17 26h14M17 31h9" stroke="#5a4a3a" stroke-width="2"/>'),
+    vista: () => `<div class="pergamino" style="text-align:left"><div style="transform:scaleX(-1)">${TEXTO_DIARIO}</div></div>
+      <p class="descripcion centrar">No hay manera de leerlo así… las letras van al revés.</p>`,
   },
   llavePequena: {
     nombre: 'Llave pequeña',
@@ -1651,46 +1751,31 @@ const objetos = {
     vista: () => '<div class="visor3d" id="visor"></div><p class="descripcion centrar" id="visor-estado">Arrastra para girarla en la mano. Pulsa sobre ella para tocarla.</p>',
     alMontar: (c, api) => visorCaja(c, api),
   },
-  fusible: {
-    nombre: 'Fusible',
-    descripcion: 'Un fusible de porcelana con casquillos de latón. Bastante antiguo, pero parece en buen estado.',
-    icono: ico('<rect x="12" y="18" width="24" height="12" rx="5" fill="#d8cfb8"/><rect x="6" y="20" width="7" height="8" rx="2" fill="#c9a24e"/><rect x="35" y="20" width="7" height="8" rx="2" fill="#c9a24e"/>'),
+  llaveEscenario: {
+    nombre: 'Llave del escenario',
+    descripcion: 'Una llave grande de hierro con una etiqueta de cartón: «Escenario».',
+    icono: ico('<circle cx="13" cy="24" r="8" fill="none" stroke="#6a6a72" stroke-width="4"/><path d="M21 24h21M36 24v7M41 24v5" stroke="#6a6a72" stroke-width="4" stroke-linecap="round"/><rect x="8" y="34" width="12" height="8" fill="#d8c8a0" transform="rotate(-15 14 38)"/>'),
+  },
+  manivela: {
+    nombre: 'Manivela',
+    descripcion: 'Una manivela de hierro con mango de madera, de las que se encajan en un mecanismo grande. Estaba dentro de la caja de la mujer partida.',
+    icono: ico('<path d="M10 34h18" stroke="#5a5a60" stroke-width="4" stroke-linecap="round"/><path d="M28 34V16" stroke="#5a5a60" stroke-width="4" stroke-linecap="round"/><rect x="24" y="8" width="8" height="12" rx="3" fill="#7a4a24"/>'),
   },
   varita: {
     nombre: 'Varita',
     descripcion: 'La varita de ébano de Valtieri, con las puntas de marfil. En la empuñadura hay grabada una estrella.',
     icono: ico('<path d="M10 38L38 10" stroke="#111" stroke-width="5" stroke-linecap="round"/><path d="M10 38l4-4M34 14l4-4" stroke="#efe6cf" stroke-width="5" stroke-linecap="round"/><path d="M36 30l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z" fill="#d9b66a"/>'),
   },
-  llaveEscenario: {
-    nombre: 'Llave del escenario',
-    descripcion: 'Una llave grande de hierro con una etiqueta de cartón: «Escenario».',
-    icono: ico('<circle cx="13" cy="24" r="8" fill="none" stroke="#6a6a72" stroke-width="4"/><path d="M21 24h21M36 24v7M41 24v5" stroke="#6a6a72" stroke-width="4" stroke-linecap="round"/><rect x="8" y="34" width="12" height="8" fill="#d8c8a0" transform="rotate(-15 14 38)"/>'),
+  llaveCalle: {
+    nombre: 'Llave de la calle',
+    descripcion: 'Una llave de hierro muy pesada, con una chapa: «Puerta de artistas · Foso».',
+    icono: ico('<circle cx="12" cy="24" r="7" fill="none" stroke="#3a3a40" stroke-width="4"/><path d="M19 24h23M35 24v8M41 24v6" stroke="#3a3a40" stroke-width="4" stroke-linecap="round"/>'),
   },
-  guion: {
-    nombre: 'Guion del gran final',
-    descripcion: 'Las notas de Valtieri para el final de su espectáculo.',
-    icono: ico('<rect x="12" y="8" width="24" height="32" rx="2" fill="#e8dcc0"/><path d="M16 16h16M16 21h16M16 26h12M16 31h14" stroke="#7a6a4a" stroke-width="2"/>'),
-    vista: () => `<div class="pergamino" style="text-align:left">
-      <p style="text-align:center"><b>GRAN FINAL</b> — notas para el regidor</p>
-      <p><b>Cue 1.</b> Subir el telón. Cuatro tirones de la tramoya: el color de cada tirón está en los
-      carteles del Gran Final (I, II, III y IV) que colgué por el teatro. Hay uno en cada sala.</p>
-      <p><b>Cue 2.</b> Un toque de varita y el gabinete se abre.</p>
-      <p><b>Cue 3.</b> La trampilla. (La palanca se rompió en el último ensayo: de momento uso la barra del tornillo de banco.)</p>
-      <p style="text-align:right"><i>— V.</i></p></div>`,
-  },
-  palanca: {
-    nombre: 'Barra de hierro',
-    descripcion: 'La barra del tornillo de banco, con dos bolas en las puntas. Sirve de palanca.',
-    icono: ico('<path d="M8 40L40 8" stroke="#3a3a40" stroke-width="5" stroke-linecap="round"/><circle cx="8" cy="40" r="4" fill="#3a3a40"/><circle cx="40" cy="8" r="4" fill="#3a3a40"/>'),
-  },
-};
-
-Object.assign(objetos, {
   programa: {
     nombre: 'Programa de mano',
-    descripcion: 'El programa del estreno de Valtieri, con el plano del patio de butacas.',
-    icono: ico('<rect x="10" y="6" width="28" height="36" rx="2" fill="#efe3c4"/><rect x="14" y="11" width="20" height="5" fill="#7a1420"/><path d="M15 22h18M15 27h18M15 32h18" stroke="#9a2a34" stroke-width="3" stroke-dasharray="3 2"/><text x="26" y="31" font-size="9" fill="#d9a520">★</text>'),
-    vista: () => `<img class="vista" style="max-width:420px;margin:0 auto 1rem;display:block" alt="Programa de mano: plano del patio de butacas con el escenario arriba, filas A a F y butacas 1 a 12. Una estrella marca una butaca." src="${lienzoPrograma(FILAS, POR_FILA, BUTACA).toDataURL()}">`,
+    descripcion: 'El programa del estreno de Valtieri, con un plano del patio de butacas.',
+    icono: ico('<rect x="10" y="6" width="28" height="36" rx="2" fill="#efe3c4"/><rect x="14" y="33" width="20" height="5" fill="#7a1420"/><path d="M15 12h18M15 17h18M15 22h18" stroke="#9a2a34" stroke-width="3" stroke-dasharray="3 2"/><text x="20" y="31" font-size="9" fill="#d9a520">★</text>'),
+    vista: () => `<img class="vista" style="max-width:420px;margin:0 auto 1rem;display:block" alt="Programa de mano: plano del patio de butacas dibujado desde el escenario, con el escenario abajo y las filas A a F hacia arriba. Una estrella marca una butaca de la fila C." src="${lienzoPrograma(FILAS, POR_FILA, MARCA_PLANO).toDataURL()}">`,
   },
   llavePalco: {
     nombre: 'Llave del palco',
@@ -1704,13 +1789,19 @@ Object.assign(objetos, {
   },
   luzNegra: {
     nombre: 'Luz negra',
-    descripcion: 'Una lamparita de cristal casi negro. Encendida da una luz violeta que hace brillar la tinta invisible. Llévala en la mano y recorre el teatro.',
+    descripcion: 'Una lamparita de cristal casi negro. Encendida da una luz violeta muy rara.',
     icono: ico('<rect x="18" y="26" width="12" height="16" rx="2" fill="#2a2a30"/><path d="M14 26h20l-4-16H18z" fill="#2a1446"/><circle cx="24" cy="18" r="10" fill="#9a5aff" opacity=".35"/>'),
   },
-});
+};
 
-const imgProyeccion = () => `<img class="vista" alt="Proyección: I corazones, II tréboles, III picas, IV diamantes" src="${lienzoProyeccion().toDataURL()}">`;
+const TEXTO_DIARIO = `<p><b>Último día de ensayos.</b></p>
+  <p>Esta noche cierro yo la función, como siempre: nadie sale a escena después del Gabinete.</p>
+  <p>Ruiz se ha vuelto a quejar de su taquilla. Le he recordado que él y yo somos los únicos con taquilla de número par, que no se puede pedir más.</p>
+  <p>El truco está listo. Cuando el gabinete se abra, ya no estaré dentro. Que me busquen debajo… si saben dónde.</p>
+  <p style="text-align:right"><i>— V.</i></p>`;
+let atascoHasta = 0;
 const OSCURO = 'Está demasiado oscuro: solo la lucecita roja de emergencia alumbra el taller.';
+const nota = (titulo, html) => `<div class="pergamino" style="text-align:left"><p style="text-align:center"><b>${titulo}</b></p>${html}</div>`;
 
 /* ======================================================================
  * Interacciones
@@ -1718,63 +1809,41 @@ const OSCURO = 'Está demasiado oscuro: solo la lucecita roja de emergencia alum
 const hotspots = {
   /* ---------- Camerino ---------- */
   escalera: {
+    pasaje: true,
     accion: (api) => { mover('escalera'); api.mensaje('Subes a la escalera de la biblioteca. Desde aquí arriba ves cosas que desde el suelo no se ven.'); },
   },
   butaca: {
+    pasaje: true,
     accion: (api) => { mover('butaca'); api.mensaje('Te sientas en la butaca de terciopelo rojo. Desde aquí se ve el camerino entero… como lo vería el público.'); },
   },
-  manivela: {
+  fusibleArriba: {
     accion: (api) => {
-      if (api.flag('manivela')) return;
-      api.set('manivela');
-      api.anadir('manivela');
-      api.mensaje('Encima de la estantería, entre una capa de polvo, encuentras una <b>manivela</b> de latón.');
+      if (api.flag('fusibleCogido')) return;
+      api.set('fusibleCogido');
+      api.anadir('fusible');
+      api.mensaje('Encima de la estantería, entre una capa de polvo, alguien escondió un <b>fusible</b> de porcelana.');
     },
   },
   cajaMusica: {
-    usa: ['manivela'],
     accion: (api) => {
-      if (api.flag('cajaMusica')) return api.mensaje('La bailarina de vestido rosa sigue girando en silencio. El compartimento del fondo está vacío.');
-      if (api.usando('manivela')) {
-        api.set('cajaMusica');
-        api.quitar('manivela');
-        api.sonido('cajaMusica');
-        api.mensaje('Das cuerda a la caja de música. La tapa se abre, suena una melodía y una bailarina empieza a girar…');
-        setTimeout(() => {
-          api.anadir('cristal');
-          api.mensaje('Al callar la música, del fondo de la caja sale un cajoncito con un <b>cristal pintado</b>. La bailarina sigue girando.');
-        }, 3400);
-        return;
-      }
-      api.mensaje('Una caja de música de madera clara. Tiene un agujero en un lateral, pero le falta la manivela.');
+      if (api.flag('cajaMusica')) return api.mensaje('La bailarina de vestido rosa sigue girando. El fondo de la caja está vacío.');
+      api.set('cajaMusica');
+      api.sonido('cajaMusica');
+      api.mensaje('Giras la llavecita de la caja de música. Se abre la tapa, suena una melodía y una bailarina de vestido rosa empieza a girar. Bonita… y nada más.');
     },
   },
   linterna: {
-    usa: ['cristal'],
-    accion: (api) => {
-      if (api.usando('cristal')) {
-        api.set('proyeccion');
-        api.quitar('cristal');
-        api.sonido('proyector');
-        return api.mensaje('Deslizas el cristal en la ranura y la linterna mágica se enciende. En la pared de la derecha, junto a la puerta, aparece una imagen proyectada.');
-      }
-      if (api.flag('proyeccion')) return api.abrir('Linterna mágica', imgProyeccion() + '<p class="descripcion">La linterna proyecta el cristal pintado sobre la pared de la derecha.</p>');
-      api.mensaje('Una linterna mágica: un proyector antiguo de cristales pintados. La ranura para el cristal está vacía.');
-    },
+    accion: (api) => api.mensaje('Una linterna mágica, un proyector antiguo de cristales pintados. Dentro solo quedan los trozos de un cristal roto. Hoy no proyectará nada.'),
   },
-  proyeccion: {
-    accion: (api) => api.abrir('Imagen proyectada', imgProyeccion() + '<p class="descripcion">Cuatro palos de la baraja, numerados, bajo el título «El gran final».</p>'),
-  },
+  proyeccion: { accion: (api) => api.mensaje('Una mancha de luz en la pared.') },
   puertaTaller: {
+    pasaje: true,
     accion: (api) => {
       if (api.flag('puertaTaller')) return api.mensaje('La puerta del taller está abierta.');
-      api.diales({
+      api.teclado({
         titulo: 'Puerta del taller',
-        texto: '<p class="descripcion centrar">Un candado de cuatro ruedas con los palos de la baraja. Alguien ha escrito con tiza en la puerta: <i>«Ensayo del gran final»</i>.</p>',
-        opciones: PALOS.map((p) => ({ id: p.id, nombre: p.nombre, html: `<span class="glifo" style="color:${p.c}">${p.g}</span>` })),
-        correcto: ORDEN_PALOS,
-        boton: 'Abrir',
-        error: 'El candado no cede.',
+        texto: '<p class="descripcion centrar">Un candado de cuatro cifras. Nada más: ni nota, ni pista.</p>',
+        correcto: CODIGO_TALLER,
         alAcertar: () => {
           api.set('puertaTaller');
           api.sonido('puerta');
@@ -1790,7 +1859,7 @@ const hotspots = {
         if (api.flag('cajaCogida')) return api.mensaje('El baúl está vacío, salvo por un forro de terciopelo raído.');
         api.set('cajaCogida');
         api.anadir('caja');
-        return api.mensaje('Sacas del baúl una <b>caja rompecabezas</b>. Examínala desde el inventario: tendrás que girarla para entenderla.');
+        return api.mensaje('Sacas del baúl una <b>caja rompecabezas</b>. No tiene tapa ni cerradura a la vista.');
       }
       if (api.usando('llavePequena')) {
         api.set('baul');
@@ -1802,22 +1871,36 @@ const hotspots = {
     },
   },
   chistera: {
-    accion: (api) => api.mensaje('Una chistera sobre un velador. Dentro, ni conejo ni pañuelos: solo una tarjeta. <i>«Desde el suelo nunca verás el truco. El mago lo prepara desde arriba… y el público lo descubre desde su butaca.»</i>'),
+    accion: (api) => api.mensaje('Una chistera sobre un velador. Dentro, ni conejo ni pañuelos: una tarjeta. <i>«Un buen truco solo funciona desde un sitio.»</i>'),
   },
   cartel: {
     accion: (api) => api.abrir('Cartel', `<img class="vista" style="max-width:300px;margin:0 auto 1rem;display:block" alt="Cartel de El Gran Valtieri" src="${lienzoCartel().toDataURL()}"><p class="descripcion">El cartel del último espectáculo de Valtieri. Aquella noche, al terminar «El Gabinete Imposible», el mago desapareció del escenario… y nunca volvió a aparecer.</p>`),
   },
   espejo: {
-    accion: (api) => api.mensaje('Tu reflejo te devuelve la mirada. Detrás de ti, el suelo y el rincón del fondo están salpicados de manchas doradas, como si alguien hubiera sacudido un pincel con mucha intención.'),
+    usa: ['diario'],
+    accion: (api) => {
+      if (api.usando('diario')) {
+        return api.abrir('El diario, en el espejo', `<div class="pergamino" style="text-align:left">${TEXTO_DIARIO}</div><p class="descripcion centrar">En el espejo, la letra de Valtieri se lee perfectamente.</p>`);
+      }
+      api.mensaje('Tu reflejo te devuelve la mirada. Detrás de ti, el suelo y el rincón del fondo están salpicados de manchas doradas.');
+    },
   },
   escritorio: {
-    accion: (api) => api.mensaje('El escritorio de Valtieri, bajo su lámpara de pantalla verde: cartas a medio escribir, facturas sin pagar y un libro de óptica abierto por el capítulo «Anamorfosis: imágenes que solo existen desde un punto».'),
+    accion: (api) => {
+      if (!api.flag('diario')) { api.set('diario'); api.anadir('diario'); }
+      api.abrir('Escritorio', nota('El Heraldo de Madrid · 3 de marzo de 1927', `
+        <p><b>EL ILUSIONISTA QUE NO VOLVIÓ</b></p>
+        <p>Ningún rastro de Valtieri tras su desaparición en el Teatro Real. La policía ha tomado declaración al regidor, al maquinista y a la acomodadora. Los tres afirman haberle visto hundirse por uno de los <b>escotillones</b> del escenario, pero no se ponen de acuerdo.</p>
+        <p>«<i>Uno de los tres miente, y los otros dos dicen la verdad</i>», asegura el comisario, que no ha querido decir quién.</p>`) +
+        '<p class="descripcion centrar">Bajo el periódico estaba el <b>diario de Valtieri</b>. Lo tienes en el inventario.</p>');
+    },
   },
   estanteria: {
     accion: (api) => api.mensaje('Libros de ilusionismo, perspectiva y mecánica. Arriba del todo, la estantería tiene un reborde alto: desde el suelo no ves qué hay encima.'),
   },
   puertaEscenario: {
     usa: ['llaveEscenario'],
+    pasaje: true,
     accion: (api) => {
       if (api.flag('puertaEscenario')) return api.mensaje('La puerta del escenario está abierta.');
       if (api.usando('llaveEscenario')) {
@@ -1826,7 +1909,7 @@ const hotspots = {
         api.sonido('puerta');
         return api.mensaje('La llave grande gira con esfuerzo. La puerta se abre a la oscuridad de entre bastidores: huele a polvo, cuerda vieja y madera.');
       }
-      api.mensaje('Una puerta maciza con una cerradura enorme. En el dintel pone «Escenario». Por debajo se cuela una corriente de aire frío.');
+      api.mensaje('Una puerta maciza con una cerradura enorme. En el dintel pone «Escenario».');
     },
   },
 
@@ -1849,36 +1932,45 @@ const hotspots = {
         api.set('luz');
         api.quitar('fusible');
         api.sonido('energia');
-        return api.mensaje('Encajas el fusible. Un chasquido, un zumbido… y la lámpara del taller se enciende. Por fin ves lo que hay aquí.');
+        return api.mensaje('Encajas el fusible. Un chasquido, un zumbido… y la lámpara del taller se enciende.');
       }
-      api.mensaje('Un cuadro eléctrico con la tapa abierta. De los tres fusibles, falta el del centro. Sin él, el taller sigue a oscuras.');
+      api.mensaje('Un cuadro eléctrico con la tapa abierta. De los tres fusibles, falta el del centro.');
     },
   },
   banco: {
     accion: (api) => {
-      if (!api.flag('luz')) return api.mensaje('Palpas la mesa en la oscuridad: herramientas, virutas, algo frío y metálico atornillado… ' + OSCURO);
-      if (!api.flag('barra')) {
-        api.set('barra');
-        api.anadir('palanca');
-        return api.mensaje('Un banco de carpintero con un tornillo de banco. Su barra de apriete sale sin esfuerzo: te llevas una <b>barra de hierro</b>.');
-      }
-      api.mensaje('El banco de trabajo, lleno de herramientas y virutas. El tornillo de banco ya no tiene barra.');
+      if (!api.flag('luz')) return api.mensaje('Palpas la mesa en la oscuridad: herramientas, virutas, papeles… ' + OSCURO);
+      api.abrir('Banco de trabajo', nota('Declaración del maquinista', `
+        <p>Yo estaba en mi puesto, junto a la tramoya, cuando el señor Valtieri desapareció.</p>
+        <p>Lo que sí puedo jurar es que <b>no usó el escotillón que queda junto a la tramoya</b>: lo tenía delante de las narices y no se movió.</p>
+        <p style="text-align:right"><i>— Anselmo, maquinista</i></p>`) + '<p class="descripcion centrar">La declaración está clavada en el banco, entre virutas y un tornillo de banco.</p>');
+    },
+  },
+  tablon: {
+    accion: (api) => {
+      if (!api.flag('luz')) return api.mensaje('Un tablero de corcho con papeles clavados. ' + OSCURO);
+      api.abrir('Tablón de avisos', `<div class="pergamino" style="text-align:left">
+        <p><b>TAQUILLAS DE LA COMPAÑÍA:</b> 3 · 5 · 6 · 8. Cada artista tiene la suya y nadie la cambia.</p>
+        <p><b>AVISO:</b> la cerradura de la taquilla 3 (la de Lola) sigue rota. Que alguien la arregle.</p>
+        <p><b>ALBARÁN:</b> telón nuevo de terciopelo granate, con su vara. Peso total: <b>${PESO_TELON} kg</b>.</p>
+        <p><b>ENSAYO GENERAL:</b> jueves, a las 19:27. Puntualidad.</p>
+        <p><b>PROHIBIDO</b> fumar entre bastidores. Esto va por ti, Ruiz.</p></div>`);
     },
   },
   pizarra: {
     accion: (api) => {
       if (!api.flag('luz')) return api.mensaje('Una superficie lisa en la pared, con restos de tiza. ' + OSCURO);
-      api.abrir('Pizarra', `<img class="vista" alt="Pizarra: la mujer partida en tres, vista desde bastidores: sol, estrella, luna. El público lo ve justo al revés." src="${lienzoPizarra(DIBUJO_PIZARRA).toDataURL()}"><p class="descripcion">Un boceto con tiza del número de la mujer partida.</p>`);
+      api.abrir('Pizarra', `<img class="vista" alt="Pizarra: la mujer partida en tres, como la ve Valtieri desde bastidores: sol, estrella, luna." src="${lienzoPizarra(DIBUJO_PIZARRA).toDataURL()}"><p class="descripcion">Un boceto con tiza del número de la mujer partida.</p>`);
     },
   },
   armario: {
     accion: (api) => {
-      if (api.flag('armario')) return api.mensaje('El armario de atrezo está abierto: capas, pañuelos de colores y palomas de trapo.');
+      if (api.flag('armario')) return api.mensaje('El armario de la compañía está abierto: capas, pañuelos de colores y palomas de trapo.');
       if (!api.flag('luz')) return api.mensaje('Un mueble alto. Notas un candado de ruedas, pero no ves los números. ' + OSCURO);
       api.teclado({
-        titulo: 'Armario de atrezo',
-        texto: '<p class="descripcion centrar">Un candado de cuatro cifras. En la puerta, una etiqueta: <i>«Lo que el público ve»</i>.</p>',
-        correcto: CODIGO,
+        titulo: 'Armario de la compañía',
+        texto: '<p class="descripcion centrar">Un candado de cuatro cifras. Grabado en la puerta: <i>«Nuestras taquillas, en el orden en que salimos a escena.»</i></p>',
+        correcto: CODIGO_TAQUILLAS,
         alAcertar: () => {
           api.set('armario');
           api.anadir('varita');
@@ -1900,9 +1992,8 @@ const hotspots = {
         error: 'Las secciones giran en vacío. No ocurre nada.',
         alAcertar: () => {
           api.set('sierra');
-          api.anadir('llaveEscenario');
-          api.anadir('guion');
-          api.mensaje('La sección del centro se abre. Dentro hay una <b>llave grande</b> con una etiqueta, «Escenario», y unas hojas: el <b>guion del gran final</b>.');
+          api.anadir('manivela');
+          api.mensaje('La sección del centro se abre. Dentro hay una <b>manivela</b> de hierro, grande, de algún mecanismo pesado.');
         },
       });
     },
@@ -1910,45 +2001,121 @@ const hotspots = {
 
   /* ---------- Escenario ---------- */
   telon: {
-    accion: (api) => api.mensaje('Un telón de terciopelo, pesadísimo. No se mueve ni un centímetro a mano: se maneja desde la tramoya.'),
+    accion: (api) => api.mensaje(api.flag('telon') ? 'El telón está arriba.' : 'Un telón de terciopelo, pesadísimo. No se mueve ni un centímetro a mano.'),
   },
   tramoya: {
+    accion: (api) => api.mensaje('Seis cuerdas de colores que suben a las varas del telar: luces, bambalinas, decorados. Tiras de una y algo se mueve allá arriba, en la oscuridad. Ninguna es la del telón: el telón va con contrapeso.'),
+  },
+  sacosTelon: {
+    accion: (api) => api.mensaje(`Sacos de lastre para los contrapesos, cada uno con su peso pintado: ${SACOS.filter((k) => !(api.flag('telon') && SACOS_BUENOS.includes(k))).map((k) => k + ' kg').join(', ')}.`),
+  },
+  contrapesoTelon: {
+    usa: ['manivela'],
     accion: (api) => {
-      if (api.flag('telon')) return api.mensaje('Las cuerdas están tensas: el telón ya está arriba.');
-      api.secuencia({
-        titulo: 'Tramoya',
-        texto: '<p class="descripcion centrar">Seis cuerdas de colores que suben a las varas del telar. Una placa: <i>«Telón: cuatro tirones»</i>.</p>',
-        botones: CUERDAS.map((c) => ({ id: c.id, nombre: c.nombre, html: c.nombre, estilo: `background:${c.c};color:${c.t};border-color:${c.c}` })),
-        correcto: ORDEN_CUERDAS,
-        alFinal: true,
-        vacio: 'Aún no has tirado de ninguna cuerda.',
-        error: 'El telón tiembla, pero no sube. Las cuerdas vuelven a su sitio.',
-        exito: '¡El telón empieza a subir!',
-        sonidoBoton: 'madera',
-        alAcertar: () => {
-          api.set('telon');
-          api.sonido('compuerta');
-          api.mensaje('El telón sube despacio. Detrás, un foco se enciende sobre el centro del escenario: el <b>Gabinete Imposible</b> de Valtieri, tal como lo dejó.');
-        },
+      if (api.flag('telon')) return api.mensaje('El contrapeso está cargado y el telón, arriba.');
+      if (api.usando('manivela')) {
+        api.set('freno');
+        api.quitar('manivela');
+        api.sonido('madera');
+        return api.mensaje('Encajas la manivela en el casquillo del freno. Ahora podrías soltar el freno… si el contrapeso pesara lo justo.');
+      }
+      if (!api.flag('freno')) return api.mensaje('El carro del contrapeso del telón: unos ladrillos de hierro y dos ganchos vacíos. El freno no tiene manivela: falta la pieza que lo suelta.');
+      api.abrir('Contrapeso del telón', `
+        <p class="descripcion centrar">En el carro ya hay unos ladrillos de hierro y quedan <b>dos ganchos</b> libres. Una placa: <i>«El contrapeso debe pesar exactamente lo mismo que el telón.»</i></p>
+        <p class="descripcion centrar">Elige qué sacos cuelgas (como mucho dos) y suelta el freno.</p>
+        <div class="centrar" id="sacos" style="display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin:1rem 0">
+          ${SACOS.map((k) => `<button type="button" class="btn-mini" data-kg="${k}" aria-pressed="false">${k} kg</button>`).join('')}
+        </div>
+        <div class="centrar"><button type="button" class="btn" id="soltar">Soltar el freno</button></div>
+        <p class="descripcion centrar" id="estado-sacos" aria-live="polite"></p>`, (c) => {
+        const elegidos = new Set();
+        const est = c.querySelector('#estado-sacos');
+        c.querySelectorAll('[data-kg]').forEach((b) => {
+          b.onclick = () => {
+            const k = +b.dataset.kg;
+            if (elegidos.has(k)) elegidos.delete(k);
+            else if (elegidos.size < 2) elegidos.add(k);
+            else { est.textContent = 'Solo hay dos ganchos.'; return; }
+            c.querySelectorAll('[data-kg]').forEach((x) => { const on = elegidos.has(+x.dataset.kg); x.setAttribute('aria-pressed', on); x.classList.toggle('activo', on); x.style.outline = on ? '2px solid var(--oro-2)' : ''; });
+            est.textContent = '';
+            api.sonido('tecla');
+          };
+        });
+        c.querySelector('#soltar').onclick = () => {
+          const total = LADRILLOS * 10 + [...elegidos].reduce((a, b) => a + b, 0);
+          if (total === PESO_TELON) {
+            api.sonido('compuerta');
+            est.textContent = 'El contrapeso baja suave… y el telón sube.';
+            setTimeout(() => {
+              api.cerrar();
+              api.set('telon');
+              api.mensaje('El carro baja despacio y el telón se eleva como una pluma. Al otro lado, un foco ilumina el <b>Gabinete Imposible</b> de Valtieri, y más allá, el patio de butacas vacío.');
+            }, 900);
+          } else if (total < PESO_TELON) {
+            api.sonido('error');
+            est.textContent = 'Sueltas el freno y… nada. El telón ni se inmuta: el contrapeso se queda corto.';
+          } else {
+            api.sonido('error');
+            est.textContent = '¡El carro cae de golpe y el telón sale disparado hacia arriba! Echas el freno a tiempo y vuelve a bajar. Demasiado peso.';
+          }
+        };
       });
     },
   },
-  palancaTrampilla: {
-    usa: ['palanca'],
+  atril: {
+    accion: (api) => api.abrir('Atril del regidor', nota('Parte del regidor, noche del 2 de marzo', `
+      <p>22:41. Final del Gabinete Imposible. Las puertas se cierran con el señor Valtieri dentro.</p>
+      <p>22:42. Lo veo salir por detrás y hundirse en el escotillón que hay <b>justo delante del gabinete</b>. Lo juraría ante quien sea.</p>
+      <p>22:43. Se abren las puertas: gabinete vacío. Ovación.</p>
+      <p style="text-align:right"><i>— Tomás, regidor</i></p>`)),
+  },
+  baulVestuario: {
     accion: (api) => {
-      if (api.flag('trampilla')) return api.mensaje('La palanca está echada. Algo se ha abierto en el escenario.');
-      if (api.usando('palanca')) {
-        api.set('palancaPuesta');
-        api.set('trampilla');
-        api.quitar('palanca');
-        api.sonido('compuerta');
-        return api.mensaje(api.flag('telon')
-          ? 'Encajas la barra y tiras con fuerza. Un golpe seco resuena en el escenario, justo bajo el gabinete.'
-          : 'Encajas la barra y tiras con fuerza. Al otro lado del telón suena un golpe seco.');
-      }
-      api.mensaje('Una palanca con una placa: «Trampilla». Está rota: solo queda el casquillo donde iba la barra.');
+      if (api.flag('programa')) return api.mensaje('El baúl de vestuario: capas, un tutú rosa, un traje de lentejuelas y el muñeco de un ventrílocuo, que te mira sin parpadear.');
+      api.set('programa');
+      api.anadir('programa');
+      api.mensaje('Revuelves el baúl de vestuario: un tutú rosa, un traje de lentejuelas, el muñeco de un ventrílocuo… y, en el fondo, un <b>programa de mano</b> con un plano del patio.');
     },
   },
+  panelEscotillones: {
+    accion: (api) => {
+      if (api.flag('escotillon')) return api.mensaje('La palanca II está echada: el escotillón de en medio sigue abierto.');
+      const espera = Math.ceil((atascoHasta - Date.now()) / 1000);
+      if (espera > 0) return api.mensaje(`El panel sigue atascado: el muelle tarda en rearmarse. Espera unos ${espera} segundos.`);
+      api.abrir('Panel de los escotillones', `
+        <p class="descripcion centrar">Tres palancas, una por escotillón. Una chapa: <i>«Abrir solo con el escenario despejado. El muelle tarda un minuto en rearmarse.»</i></p>
+        <div class="centrar" style="display:flex;gap:.8rem;justify-content:center;margin:1rem 0">
+          ${['I', 'II', 'III'].map((n, i) => `<button type="button" class="btn" data-esc="${i}">Palanca ${n}</button>`).join('')}
+        </div>`, (c) => {
+        c.querySelectorAll('[data-esc]').forEach((b) => {
+          b.onclick = () => {
+            const i = +b.dataset.esc;
+            api.cerrar();
+            if (!api.flag('telon')) { api.sonido('error'); return api.mensaje('Con el telón bajado, las palancas no ceden: hay un seguro que solo se quita con el escenario despejado.'); }
+            if (i === ESCOTILLON_BUENO) {
+              api.set('escotillon');
+              api.sonido('compuerta');
+              return api.mensaje('Tiras de la palanca II. Un golpe seco en el escenario: el escotillón de en medio se abre. Por él asoma una escalera de mano que baja al foso.');
+            }
+            atascoHasta = Date.now() + 60000;
+            api.set('escotillonFalso', i + 1);
+            api.sonido('compuerta');
+            api.mensaje(`Tiras de la palanca ${['I', 'II', 'III'][i]}. El escotillón se abre… y debajo solo hay un cajón de un palmo, lleno de serrín. Se cierra solo con un chasquido y el panel se queda atascado.`);
+          };
+        });
+      });
+    },
+  },
+  escotillon0: { accion: (api) => api.mensaje('El escotillón I. Una trampilla del escenario que se acciona desde el panel de la tramoya.') },
+  escotillon1: {
+    pasaje: true,
+    accion: (api) => {
+      if (!api.flag('escotillon')) return api.mensaje('El escotillón II, justo delante del gabinete. Se acciona desde el panel de la tramoya.');
+      teletransportar(2.5, -9.95, SUELO.foso, Math.PI, -0.05);
+      api.mensaje('Bajas por la escalera de mano al <b>foso</b>, bajo el escenario. Huele a humedad y a serrín.');
+    },
+  },
+  escotillon2: { accion: (api) => api.mensaje('El escotillón III, el más cercano a la tramoya. Se acciona desde el panel.') },
   gabinete: {
     usa: ['varita'],
     accion: (api) => {
@@ -1956,17 +2123,13 @@ const hotspots = {
         if (api.usando('varita')) {
           api.set('gabinete');
           api.quitar('varita');
+          api.anadir('llaveCalle');
           api.sonido('exito');
-          return api.mensaje('Das un toque de varita. Las puertas del gabinete se abren solas, como en el espectáculo. Dentro… no hay nadie.');
+          return api.mensaje('Das un toque de varita en la estrella de la puerta. Las puertas del gabinete se abren solas. Dentro no hay nadie… solo una <b>llave de hierro</b> colgada de un clavo: «Puerta de artistas · Foso».');
         }
         return api.mensaje('El Gabinete Imposible: un armario lacado en negro con estrellas doradas. No tiene cerradura… ni pomo.');
       }
-      if (!api.flag('trampilla')) return api.mensaje('El gabinete está vacío. El suelo de dentro es una tapa de madera con bisagras, pero está trabada desde abajo.');
-      if (api.flag('foso')) return api.mensaje('El gabinete está vacío. La trampilla se cerró de golpe con un muelle cuando caíste: por aquí ya no se baja.');
-      api.set('foso');
-      api.sonido('compuerta');
-      teletransportar(2.5, -7.9, SUELO.foso, 1.35, -0.05);
-      api.mensaje('Entras en el gabinete y la trampilla se abre bajo tus pies. Caes sobre un colchón viejo, en el <b>foso</b>, bajo el escenario. Arriba, la trampilla se cierra de golpe con un muelle. Esto no era la salida… todavía.');
+      api.mensaje('El gabinete está vacío. El suelo de dentro es macizo: por aquí no se escapó nadie.');
     },
   },
   salida: {
@@ -1974,57 +2137,55 @@ const hotspots = {
   },
 
   /* ---------- Foso ---------- */
-  colchon: {
-    accion: (api) => api.mensaje('El colchón viejo donde caía Valtieri en cada función. Huele a moho y a serrín. Arriba, la trampilla está cerrada a cal y canto.'),
+  escalaFoso: {
+    pasaje: true,
+    accion: (api) => { teletransportar(1.5, -10.45, 0, Math.PI / 2, -0.1); api.mensaje('Subes por la escalera de mano y sales al escenario por el escotillón.'); },
   },
-  contrapeso: {
-    accion: (api) => api.mensaje('Un saco de arena de contrapeso con un número pintado en blanco. Cuelga de una cuerda que sube hasta la maquinaria del escenario. Por el foso cuelgan otros sacos, cada uno a una altura distinta.'),
+  colchon: {
+    accion: (api) => api.mensaje('Un colchón viejo, justo debajo del gabinete. ¿Para qué querría nadie un colchón aquí, si el gabinete no tiene trampilla?'),
+  },
+  sacoFoso: {
+    accion: (api) => api.mensaje('Un saco de arena con un número pintado. Son de un decorado antiguo y cuelgan de cualquier manera.'),
   },
   mesaRegidor: {
-    accion: (api) => {
-      if (api.flag('programa')) return api.mensaje('La mesa del regidor: el libro de órdenes, abierto por la última función, y una lámpara de pantalla verde.');
-      api.set('programa');
-      api.anadir('programa');
-      api.mensaje('La mesa del regidor, con su lámpara verde. Entre las páginas del libro de órdenes asoma un <b>programa de mano</b> del estreno, con algo marcado a lápiz.');
-    },
+    accion: (api) => api.mensaje('La mesa del regidor del foso, con su lámpara verde y el libro de órdenes abierto: «Cue 14: escotillón. Cue 15: aplausos.» Nada más.'),
   },
   puertaOrquesta: {
     pasaje: true,
     accion: (api) => {
-      if (api.flag('puertaOrquesta')) {
-        teletransportar(6.3, -11.7, SUELO.patio, 0, 0.05);
-        return api.mensaje('Subes unos peldaños, te agachas bajo la portezuela… y sales al <b>patio de butacas</b>, frente al escenario.');
-      }
-      api.teclado({
-        titulo: 'Portezuela del foso',
-        texto: '<p class="descripcion centrar">Un cerrojo de cuatro cifras. Atornillada a la puerta, una chapa: <i>«Contrapesos: del que cuelga más arriba al que cuelga más abajo.»</i></p>',
-        correcto: CODIGO_CONTRAPESOS,
-        alAcertar: () => {
-          api.set('puertaOrquesta');
-          api.sonido('puerta');
-          api.mensaje('El cerrojo se abre. Detrás de la portezuela, unos peldaños suben hacia el patio de butacas.');
-        },
-      });
+      if (!api.flag('puertaOrquesta')) { api.set('puertaOrquesta'); api.sonido('puerta'); }
+      teletransportar(6.3, -11.7, SUELO.patio, 0, 0.05);
+      api.mensaje('Descorres el cerrojo de la portezuela, subes unos peldaños y sales al <b>patio de butacas</b>.');
     },
   },
   puertaCalle: {
-    accion: (api) => api.clave({
-      titulo: 'Puerta de la calle',
-      texto: '<p class="descripcion centrar">Una puerta de hierro con cadenas, cerrada con un candado de <b>siete ruedas de letras</b>. Una placa: <i>«Solo sale el artista que conoce la palabra del Gran Final. La escribí donde nadie mira, con una tinta que nadie ve.»</i></p>',
-      correcto: PALABRA,
-      max: 7,
-      placeholder: '7 letras',
-      etiqueta: 'Palabra de siete letras',
-      boton: 'Abrir',
-      error: 'Las ruedas no encajan. El candado sigue cerrado.',
-      exito: '¡El candado se abre!',
-      alAcertar: () => {
-        api.set('calle');
-        api.sonido('puerta');
-        api.mensaje('Las siete ruedas encajan, las cadenas caen y la puerta de hierro se abre a un callejón.');
-        api.ganar();
-      },
-    }),
+    usa: ['llaveCalle'],
+    accion: (api) => {
+      if (api.usando('llaveCalle')) {
+        api.set('cerraduraCalle');
+        api.quitar('llaveCalle');
+        api.sonido('abrir');
+        return api.mensaje('La llave pesada gira en la cerradura: clac. Queda el candado de siete letras.');
+      }
+      if (!api.flag('cerraduraCalle')) return api.mensaje('Una puerta de hierro con cadenas: una <b>cerradura</b> grande y un candado de <b>siete ruedas de letras</b>. Hacen falta las dos cosas.');
+      api.clave({
+        titulo: 'Puerta de la calle',
+        texto: '<p class="descripcion centrar">La cerradura ya está abierta. Queda el candado de <b>siete ruedas de letras</b>. Una placa: <i>«Solo sale el artista que conoce la palabra.»</i></p>',
+        correcto: PALABRA,
+        max: 7,
+        placeholder: '7 letras',
+        etiqueta: 'Palabra de siete letras',
+        boton: 'Abrir',
+        error: 'Las ruedas no encajan. El candado sigue cerrado.',
+        exito: '¡El candado se abre!',
+        alAcertar: () => {
+          api.set('calle');
+          api.sonido('puerta');
+          api.mensaje('Las siete ruedas encajan, las cadenas caen y la puerta de hierro se abre a un callejón.');
+          api.ganar();
+        },
+      });
+    },
   },
 
   /* ---------- Patio de butacas ---------- */
@@ -2035,6 +2196,12 @@ const hotspots = {
       teletransportar(6.3, -10.3, SUELO.foso, Math.PI, -0.05);
       api.mensaje('Te agachas, bajas los peldaños y vuelves al foso.');
     },
+  },
+  taburete: {
+    accion: (api) => api.abrir('Taburete de la acomodadora', nota('Declaración de la acomodadora', `
+      <p>Yo estaba de pie en el pasillo, a la altura de la fila C, mirando al escenario como siempre.</p>
+      <p>Lo vi clarísimo: el señor Valtieri se hundió por el escotillón que me quedaba <b>a la izquierda</b>. Ni el del centro ni el otro: ese.</p>
+      <p style="text-align:right"><i>— Remedios, acomodadora</i></p>`)),
   },
   butacas: {
     accion: (api) => {
@@ -2047,7 +2214,7 @@ const hotspots = {
         api.anadir('llavePalco');
         return api.mensaje(`Levantas el cojín de la ${nombre}… Debajo hay una <b>llave de latón</b> con una borla granate: «Palco».`);
       }
-      api.mensaje(`Levantas el cojín de la ${nombre}: polvo, un programa arrugado de otra función y nada más.`);
+      api.mensaje(`Levantas el cojín de la ${nombre}: polvo, un caramelo de menta de 1927 y nada más.`);
     },
   },
   puertaPalco: {
@@ -2064,7 +2231,7 @@ const hotspots = {
         return api.mensaje('Una puerta estrecha con un rótulo dorado: «Palco». Cerrada con llave.');
       }
       teletransportar(6.9, -17.8, SUELO.palco, 2.36, -0.12);
-      api.mensaje('Subes la escalera de caracol hasta el <b>palco</b> de Valtieri. Desde aquí se ve todo el escenario.');
+      api.mensaje('Subes la escalera de caracol hasta el <b>palco</b> de Valtieri.');
     },
   },
 
@@ -2077,14 +2244,14 @@ const hotspots = {
     accion: (api) => api.mensaje('Un sillón de terciopelo, gastado en los brazos. En el respaldo hay bordada una inicial: «M.».'),
   },
   tarjetaPalco: {
-    accion: (api) => api.abrir('Tarjeta', '<div class="pergamino"><p>Querida mamá:</p><p>Desde tu palco verás lo que el público nunca mira: <b>lo que cuelga sobre el escenario</b>. Te dejo tus prismáticos en la mesa; ahí arriba hay algo escrito solo para ti.</p><p style="text-align:right"><i>— V.</i></p></div>'),
+    accion: (api) => api.abrir('Tarjeta', '<div class="pergamino"><p>Querida mamá:</p><p>Tú siempre mirabas hacia arriba antes que nadie. Ahí arriba te dejé algo escrito, en pequeñito, solo para tus ojos.</p><p style="text-align:right"><i>— V.</i></p></div>'),
   },
   prismaticos: {
     accion: (api) => {
       if (api.flag('prismaticos')) return;
       api.set('prismaticos');
       api.anadir('prismaticos');
-      api.mensaje('Coges unos <b>prismáticos de teatro</b> con cachas de nácar. Con ellos en la mano puedes acercar mucho la vista con las teclas <b>+</b> y <b>−</b>.');
+      api.mensaje('Coges unos <b>prismáticos de teatro</b> con cachas de nácar.');
     },
   },
   joyero: {
@@ -2098,7 +2265,7 @@ const hotspots = {
           api.set('joyero');
           api.anadir('luzNegra');
           api.sonido('abrir');
-          api.mensaje('El joyero se abre. Dentro, sobre seda morada, hay una lamparita de cristal oscuro: una <b>luz negra</b>. Con ella en la mano verás lo que la tinta invisible esconde.');
+          api.mensaje('El joyero se abre. Dentro, sobre seda morada, hay una lamparita de cristal oscuro: una <b>luz negra</b>.');
         },
       });
     },
@@ -2106,165 +2273,122 @@ const hotspots = {
 };
 
 /* ======================================================================
- * Pistas por etapas
+ * Pistas por etapas (varios hilos abiertos a la vez)
  * ==================================================================== */
 const etapas = [
   {
-    id: 'manivela', hecho: (a) => a.flag('manivela'),
+    id: 'taller', hecho: (a) => a.flag('puertaTaller'),
     pistas: [
-      'Lee con calma la tarjeta de la chistera: habla de mirar «desde arriba».',
-      'Junto a la estantería hay una escalera de biblioteca (y un círculo dorado en el suelo). Súbete.',
-      'Desde lo alto de la escalera, mira encima de la estantería.',
+      'La tarjeta de la chistera dice que un truco solo funciona desde un sitio. ¿Desde dónde mira el público?',
+      'Las manchas doradas del suelo no son casualidad. Siéntate en la butaca roja y mira hacia ellas.',
+      'Desde la butaca, las manchas forman el número <b>4072</b>: es el candado del taller.',
     ],
   },
   {
-    id: 'musica', hecho: (a) => a.flag('cajaMusica'), disponible: (a) => a.flag('manivela'),
+    id: 'fusible', hecho: (a) => a.flag('fusibleCogido'),
     pistas: [
-      'Una manivela sirve para dar cuerda a algún mecanismo pequeño de la estantería.',
-      'Coge la manivela (tecla de su hueco o clic en el inventario) y pulsa la caja de música.',
-    ],
-  },
-  {
-    id: 'proyeccion', hecho: (a) => a.flag('proyeccion'), disponible: (a) => a.flag('cajaMusica'),
-    pistas: [
-      'El cristal pintado es demasiado pequeño para verlo a simple vista. En el escritorio hay un aparato para ampliarlo.',
-      'Usa el cristal en la linterna mágica del escritorio.',
-    ],
-  },
-  {
-    id: 'taller', hecho: (a) => a.flag('puertaTaller'), disponible: (a) => a.flag('proyeccion'),
-    pistas: [
-      'La puerta de la derecha del camerino tiene un candado de palos. ¿Dónde has visto palos numerados?',
-      'La imagen proyectada está justo al lado de la puerta.',
-      'Corazones, tréboles, picas, diamantes.',
+      'Hay sitios del camerino que no se ven desde el suelo.',
+      'Súbete a la escalera de la biblioteca (círculo dorado) y mira encima de la estantería.',
     ],
   },
   {
     id: 'llavePequena', hecho: (a) => a.flag('llavePequena'), disponible: (a) => a.flag('puertaTaller'),
-    pistas: [
-      'El taller está a oscuras, pero no todo necesita luz: algunas cosas se encuentran a tientas.',
-      'Al fondo del taller hay una figura con chaqueta. Registra sus bolsillos.',
-    ],
+    pistas: ['A oscuras también se puede registrar algo. Al fondo del taller hay una figura con chaqueta.'],
   },
   {
-    id: 'baul', hecho: (a) => a.flag('baul'), disponible: (a) => a.flag('llavePequena'),
-    pistas: [
-      'Esa llave es de candado pequeño. ¿Qué hay cerrado con un candado así en el camerino?',
-      'Usa la llave pequeña en el baúl del camerino.',
-    ],
+    id: 'luz', hecho: (a) => a.flag('luz'), disponible: (a) => a.flag('puertaTaller') && a.flag('fusibleCogido'),
+    pistas: ['En el taller, junto a la puerta, hay un cuadro eléctrico al que le falta un fusible.'],
   },
   {
-    id: 'caja', hecho: (a) => a.flag('cajaAbierta'), disponible: (a) => a.flag('baul'),
+    id: 'caja', hecho: (a) => a.flag('cajaAbierta'), disponible: (a) => a.flag('llavePequena'),
     pistas: [
-      '¿Has sacado lo que hay en el baúl? Examínalo desde el inventario.',
-      'La caja rompecabezas se gira arrastrando. Mírala por todas sus caras, también por debajo.',
+      'La llave pequeña es de un candado del camerino.',
+      'Abre el baúl y examina la caja rompecabezas desde el inventario (E). Gírala arrastrando y mírala por todas sus caras, también por debajo.',
       'En la base hay un botón de latón dentro de un círculo grabado. Púlsalo.',
     ],
   },
   {
-    id: 'luz', hecho: (a) => a.flag('luz'), disponible: (a) => a.flag('cajaAbierta'),
-    pistas: [
-      'Un fusible… ¿dónde falta electricidad?',
-      'En el taller, en la pared junto a la puerta, hay un cuadro eléctrico. Pon ahí el fusible.',
-    ],
+    id: 'escenario', hecho: (a) => a.flag('puertaEscenario'), disponible: (a) => a.flag('cajaAbierta'),
+    pistas: ['La llave grande dice «Escenario». La puerta del fondo del camerino lleva ese nombre.'],
   },
   {
     id: 'armario', hecho: (a) => a.flag('armario'), disponible: (a) => a.flag('luz'),
     pistas: [
-      'El armario del taller pide «lo que el público ve». La base de la caja rompecabezas decía dónde se sienta el público.',
-      'Vuelve al camerino y siéntate en la butaca roja. Mira hacia las manchas doradas del suelo.',
-      'Desde la butaca, las manchas forman el número <b>4072</b>.',
+      'El armario del taller pide las taquillas de la compañía en el orden en que salían a escena. Es un problema de lógica: reúne todos los datos antes de probar.',
+      'Los datos están en el tablón del taller, en el diario de Valtieri (léelo en el espejo del camerino) y en los cuatro carteles de la compañía: camerino, taller y dos entre bastidores.',
+      'Orden: Marga abre (cartel), Valtieri cierra (diario) y Ruiz sale justo antes que Lola (cartel). Taquillas: Lola la 3 (tablón); Ruiz y Valtieri las pares, Ruiz la más baja (diario y cartel de Valtieri); Marga la 5.',
+      'Marga 5, Ruiz 6, Lola 3, Valtieri 8: <b>5638</b>.',
     ],
   },
   {
     id: 'sierra', hecho: (a) => a.flag('sierra'), disponible: (a) => a.flag('luz'),
     pistas: [
-      'La caja de la mujer partida se abre con tres símbolos. La pizarra del taller dibuja ese número.',
-      'La pizarra está dibujada desde bastidores; la placa pide cómo lo ve «el respetable», es decir, el público: al revés.',
+      'La caja de la mujer partida pide los símbolos «como los ve el respetable». La pizarra los dibuja desde otro sitio.',
+      'La pizarra está dibujada desde bastidores. El público está enfrente: ve el número al revés, de derecha a izquierda.',
       'Luna, estrella, sol.',
     ],
   },
   {
-    id: 'escenario', hecho: (a) => a.flag('puertaEscenario'), disponible: (a) => a.flag('sierra'),
-    pistas: ['La llave grande dice «Escenario». La puerta del fondo del camerino lleva ese nombre.'],
-  },
-  {
     id: 'telon', hecho: (a) => a.flag('telon'), disponible: (a) => a.flag('puertaEscenario'),
     pistas: [
-      'Examina el guion del gran final: cada tirón tiene un cartel «El Gran Final» con su número.',
-      'Hay cuatro carteles: el I y el IV en el escenario, el II en el taller y el III en el camerino. Cada uno dibuja algo de un color.',
-      'I butaca roja, II lámpara verde, III bailarina rosa, IV vela amarilla: <b>roja, verde, rosa, amarilla</b>.',
+      'El telón no va con las cuerdas: va con el carro de contrapeso de la pared de la tramoya. Su freno necesita una manivela.',
+      'La manivela está en la caja de la mujer partida, en el taller. Después, el contrapeso debe pesar lo mismo que el telón: el peso del telón está en un albarán del taller.',
+      'El telón pesa 95 kg. Cuenta los ladrillos del carro: hay 3 de 10 kg. Te faltan 65 kg con dos sacos.',
+      'Cuelga los sacos de <b>25 y 40 kg</b>.',
     ],
   },
   {
     id: 'gabinete', hecho: (a) => a.flag('gabinete'), disponible: (a) => a.flag('telon') && a.flag('armario'),
-    pistas: ['El guion dice cómo se abre el gabinete.', 'Usa la varita del armario sobre el gabinete.'],
+    pistas: ['El gabinete no tiene pomo. ¿Con qué abre un mago sus trucos?', 'Usa la varita en el gabinete.'],
   },
   {
-    id: 'trampilla', hecho: (a) => a.flag('trampilla'), disponible: (a) => a.flag('telon'),
+    id: 'escotillon', hecho: (a) => a.flag('escotillon'), disponible: (a) => a.flag('telon'),
     pistas: [
-      'Junto a las cuerdas de la tramoya hay una palanca rota.',
-      'El guion dice con qué la sustituyó Valtieri. Está en el taller.',
-      'Coge la barra del tornillo de banco (taller, con la luz encendida) y úsala en la palanca de la trampilla.',
+      'El periódico del escritorio dice que hay tres testigos y que uno miente. Busca sus declaraciones: una entre bastidores, otra en el taller y otra en el patio.',
+      'Regidor: el escotillón de delante del gabinete (II). Maquinista: no el de la tramoya (no el III). Acomodadora: el de su izquierda, mirando al escenario desde el patio (el III). Prueba cada posibilidad y mira cuántos mienten.',
+      'Si fuera el II, solo mentiría la acomodadora. Tira de la <b>palanca II</b>.',
     ],
   },
   {
-    id: 'foso', hecho: (a) => a.flag('foso'), disponible: (a) => a.flag('gabinete') && a.flag('trampilla'),
-    pistas: ['¿Cómo desapareció Valtieri? Haz lo mismo que él.', 'Entra en el gabinete: púlsalo.'],
-  },
-  {
-    id: 'orquesta', hecho: (a) => a.flag('puertaOrquesta'), disponible: (a) => a.flag('foso'),
+    id: 'butaca', hecho: (a) => a.flag('llavePalco'), disponible: (a) => a.flag('programa') && a.flag('telon'),
     pistas: [
-      'Estás atrapado en el foso. La portezuela del fondo pide cuatro cifras: lee su chapa.',
-      'Por el foso cuelgan sacos de contrapeso con un número pintado. Fíjate en a qué altura cuelga cada uno.',
-      'Del más alto al más bajo: <b>2, 7, 9, 4</b>.',
-    ],
-  },
-  {
-    id: 'programa', hecho: (a) => a.flag('programa'), disponible: (a) => a.flag('foso'),
-    pistas: ['En una esquina del foso hay una mesa con una lámpara verde: la del regidor. Regístrala.'],
-  },
-  {
-    id: 'butaca', hecho: (a) => a.flag('llavePalco'), disponible: (a) => a.flag('programa') && a.flag('puertaOrquesta'),
-    pistas: [
-      'Examina el programa de mano: en el plano del patio hay una butaca marcada con una estrella.',
-      'Las filas llevan su letra en los extremos, junto a los pasillos. Los números de butaca están pintados en el suelo, delante de la fila A. El plano está dibujado mirando al escenario.',
-      'Es la <b>fila C, butaca 9</b>: tercera fila, en el bloque de la derecha si miras al escenario. Haz clic en ella.',
+      'El programa de mano marca una butaca con una estrella. Fíjate desde dónde está dibujado el plano.',
+      'El plano está dibujado desde el escenario, mirando al público: la izquierda del dibujo es la derecha de quien se sienta. Los números reales están pintados en el suelo, delante de la fila A.',
+      'Es la <b>fila C, butaca 9</b>.',
     ],
   },
   {
     id: 'palco', hecho: (a) => a.flag('palco'), disponible: (a) => a.flag('llavePalco'),
-    pistas: ['La borla dice «Palco». La puerta del palco está al fondo del patio, en la pared de la izquierda si miras al escenario.'],
+    pistas: ['La puerta del palco está al fondo del patio, en la pared de la izquierda si miras al escenario.'],
   },
   {
     id: 'joyero', hecho: (a) => a.flag('joyero'), disponible: (a) => a.flag('palco'),
     pistas: [
-      'Lee la tarjeta de la mesita del palco: habla de «lo que cuelga sobre el escenario».',
-      'Sobre el escenario cuelga la bambalina, la franja de terciopelo de arriba. En su frente hay una plaquita diminuta. Coge los prismáticos, llévalos en la mano y acerca la vista con la tecla <b>+</b>.',
-      'La plaquita dice <b>5318</b>: es la combinación del joyero.',
+      'La tarjeta del palco habla de algo escrito arriba, en pequeñito.',
+      'Sobre el escenario cuelga la bambalina. En su frente hay una plaquita diminuta: llévate los prismáticos a los ojos y acerca la vista con la tecla +.',
+      'La plaquita dice <b>5318</b>.',
     ],
   },
   {
-    id: 'final', hecho: () => false, disponible: (a) => a.flag('joyero'),
+    id: 'final', hecho: () => false, disponible: (a) => a.flag('escotillon'),
     pistas: [
-      'La puerta de la calle, en el foso, pide una palabra «escrita con una tinta que nadie ve». Lleva la luz negra en la mano y recorre el teatro.',
-      'Hay siete letras numeradas: una en el camerino, una en el taller, dos en el escenario y entre bastidores, una en el foso, una en el patio y una en el palco. Mira también techos, suelos y la espalda de las cosas.',
-      'Ordenadas por su número forman <b>ESFINGE</b>. Escríbela en la puerta de la calle del foso.',
+      'La puerta de la calle está en el foso y tiene dos cierres: una cerradura y un candado de letras.',
+      'La llave está dentro del gabinete, que se abre con la varita. La palabra no está escrita en ningún sitio… a la vista. Prueba la luz del joyero del palco.',
+      'Con la luz negra en la mano aparecen 7 letras numeradas por todo el teatro: <b>ESFINGE</b>.',
     ],
   },
 ];
 
 CARTELES.forEach((c, i) => {
   hotspots['cartel' + i] = {
-    accion: (api) => api.abrir('El Gran Final · tirón ' + c.num,
-      `<img class="vista" style="max-width:300px;margin:0 auto 1rem;display:block" alt="Cartel del Gran Final, tirón ${c.num}" src="${imgCartel(c)}">` +
-      '<p class="descripcion">Un cartel de la gira de Valtieri. Bajo el número del tirón, un dibujo a todo color.</p>'),
+    accion: (api) => api.abrir('Cartel de la compañía: ' + c.nombre,
+      `<img class="vista" style="max-width:300px;margin:0 auto 1rem;display:block" alt="Cartel de ${c.nombre}, ${c.oficio}. ${c.lema.replace(/\n/g, ' ')}${c.nota ? '. Nota a lápiz: ' + c.nota.replace(/\n/g, ' ') : ''}" src="${imgCartel(c)}">`),
   };
 });
 
 window.SALA = {
   id: 'gabinete',
-  version: 3,
+  version: 4,
   premium: true,
   titulo: 'El Gabinete del Ilusionista',
   subtitulo: 'Sala premium 3D · 90 minutos · Dificultad muy difícil',
@@ -2282,7 +2406,7 @@ window.SALA = {
           <p>La puerta se ha cerrado a tu espalda. Tienes <b>90 minutos</b> antes de que llegue el primer acomodador. Aquí nada es lo que parece, y la salida no está donde crees: el teatro entero es la sala.</p>
           <p><b>Sala en 3D:</b> haz clic en la escena y la cámara seguirá a tu ratón. Anda con las <b>flechas</b> (o WASD), haz clic para usar lo que tengas delante gira la <b>rueda del ratón</b> (o pulsa <b>1-6</b>) para cambiar el objeto que llevas en la mano y <b>E</b> para examinarlo. Con <b>Esc</b> sueltas el ratón.</p>`,
   mensajeInicial: 'La puerta del camerino se cierra sola. Huele a polvo de escenario y a cera de vela. Haz clic en la escena para mirar alrededor con el ratón.',
-  textoFinal: '<p>Sales al callejón por la puerta de artistas del foso. Así desapareció Valtieri: no por arte de magia, sino por una trampilla, un buen ensayo y una palabra que solo él conocía. ESFINGE: el truco de la cabeza sin cuerpo, el que nunca llegó a estrenar. Detrás de ti, el teatro sigue en silencio.</p>',
+  textoFinal: '<p>Sales al callejón por la puerta de artistas del foso. Así desapareció Valtieri: no por arte de magia, sino por un escotillón, un buen ensayo y una palabra que solo él conocía. ESFINGE: el truco de la cabeza sin cuerpo, el que nunca llegó a estrenar. Detrás de ti, el teatro sigue en silencio.</p>',
 };
 
 Motor.iniciar(window.SALA);
