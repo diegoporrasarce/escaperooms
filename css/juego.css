@@ -348,3 +348,13 @@ body.escapado #escena { animation: luz 1.4s forwards; }
 }
 .aviso-3d b { color: var(--oro-2); font: 600 1.05rem var(--serif); }
 .aviso-3d span { color: var(--sutil); font-size: .82rem; }
+
+/* Sala 3D: fundido al cambiar de habitación y modo luz negra */
+.fundido-3d { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .3s; z-index: 3; }
+.fundido-3d.activo { opacity: 1; }
+.uv-3d { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 140px 50px rgba(110, 40, 255, .5); background: rgba(70, 20, 160, .12); }
+.uv-3d[hidden] { display: none; }
+.prismaticos-3d { position: absolute; inset: 0; pointer-events: none; background: #000;
+  -webkit-mask-image: radial-gradient(ellipse 30% 44% at 35% 50%, transparent 94%, #000 100%), radial-gradient(ellipse 30% 44% at 65% 50%, transparent 94%, #000 100%); -webkit-mask-composite: source-in;
+  mask-image: radial-gradient(ellipse 30% 44% at 35% 50%, transparent 94%, #000 100%), radial-gradient(ellipse 30% 44% at 65% 50%, transparent 94%, #000 100%); mask-composite: intersect; }
+.prismaticos-3d[hidden] { display: none; }

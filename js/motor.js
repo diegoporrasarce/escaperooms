@@ -351,16 +351,18 @@
       if (!estado.empezado || estado.terminado) return;
       const h = sala.hotspots[id];
       if (!h) return;
-      if (sel && !(h.usa || []).includes(sel)) {
+      // Un «pasaje» (puertas, escaleras) se usa sin soltar lo que llevas en la mano
+      const conObjeto = !!sel && (h.usa || []).includes(sel);
+      if (sel && !conObjeto && !h.pasaje) {
         S.sfx('nope');
         mensaje(`Usar <b>${esc(sala.objetos[sel].nombre)}</b> aquí no sirve de nada.`);
         sel = null;
         render();
         return;
       }
-      S.sfx(sel ? 'usar' : 'click');
+      S.sfx(conObjeto ? 'usar' : 'click');
       h.accion(api);
-      sel = null;
+      if (!h.pasaje || conObjeto) sel = null;
       render();
     }
 
@@ -497,6 +499,7 @@
       clearInterval(cronometro); cronometro = null;
       estado = nuevo(); sel = null; guardar();
       cerrar(); render(); pintaTiempo(); mostrarIntro();
+      if (sala.alReiniciar) sala.alReiniciar(api);
     };
 
     function ganar() {

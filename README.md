@@ -71,7 +71,9 @@ la caja del revisor → lámpara en Morse `NOCHE` → horario → freno `2240` (
 
 ## Sala premium 3D: El Gabinete del Ilusionista (`salas/gabinete/`)
 
-- 60 min, muy difícil, 3 estrellas por debajo de 35 min. Tres habitaciones conectadas: camerino, taller y escenario.
+- 90 min, muy difícil, 3 estrellas por debajo de 50 min. Seis estancias: camerino, taller, escenario, foso, patio de butacas y palco. Cada una es un grupo de Three.js y solo se dibujan las que se ven desde donde estás.
+- Rendimiento: las sombras solo se recalculan cuando algo se mueve, la resolución baja sola si el equipo no llega a ~35 imágenes por segundo, las butacas son mallas instanciadas y los shaders de cada combinación de habitaciones se precompilan al cargar (`precalentar()`).
+- Suelos a distintas alturas: cada zona de `zonas()` lleva su altura (o una función, para la escalerilla). Los saltos entre estancias que no se recorren andando usan `teletransportar()` con un fundido. Los hotspots con `pasaje: true` se usan sin soltar el objeto de la mano.
 - Three.js copiado en `js/vendor/three/` (licencia MIT), sin build. `sala.js` es un módulo ES y arranca él mismo `Motor.iniciar`; las texturas pintadas por código están en `texturas.js`.
 - El motor admite `sala.montar(ctx)` en lugar de `sala.escena` (SVG), `sala.alRender(api)` para reflejar el estado en 3D y `sala.version` (si cambia, se descartan las partidas guardadas antiguas).
 - Controles: clic en la escena para capturar el ratón (la cámara sigue al ratón), clic para usar, flechas/WASD para andar, 1-6 para coger un objeto, E para examinarlo, Esc para soltar el ratón. En pantallas táctiles, o si el navegador no permite capturar el ratón, se mira arrastrando.
@@ -87,4 +89,10 @@ Solución:
 7. Taller: pizarra (☀ ★ ☾ desde bastidores) al revés → caja de la mujer partida: luna, estrella, sol → llave del escenario + guion.
 8. Camerino: llave en la puerta del escenario.
 9. Escenario: los carteles «El Gran Final» marcan cada tirón (I butaca roja y IV vela amarilla en el escenario, II lámpara verde en el taller, III bailarina rosa en el camerino) → cuerdas roja, verde, rosa, amarilla → sube el telón.
-10. Varita en el gabinete; barra en la palanca de la trampilla; entrar en el gabinete.
+10. Varita en el gabinete; barra en la palanca de la trampilla; entrar en el gabinete → caes al foso (la trampilla se cierra).
+11. Foso: los sacos de contrapeso, del que cuelga más arriba al más bajo: 2, 7, 9, 4 → portezuela 2794 → patio de butacas.
+12. Foso: mesa del regidor → programa de mano con la butaca marcada (fila C, butaca 9).
+13. Patio: butaca C-9 (números en el suelo delante de la fila A; letras de fila en los pasillos) → llave del palco → puerta del palco, al fondo a la izquierda mirando al escenario.
+14. Palco: la tarjeta habla de «lo que cuelga sobre el escenario»; con los prismáticos en la mano se lee la plaquita de la bambalina: 5318 → joyero → luz negra.
+15. Con la luz negra en la mano aparecen 7 letras: E1 techo del camerino, S2 suelo del taller, F3 espalda del gabinete, I4 pilar del foso, N5 bajo el palco, G6 antepecho del palco, E7 salida de artistas → ESFINGE.
+16. Foso: puerta de la calle → ESFINGE.

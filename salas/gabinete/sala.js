@@ -17,12 +17,21 @@
  *   [Taller]   armario 4072 ─► varita · caja partida (pizarra al revés: ☾ ★ ☀) ─► llave del escenario + guion
  *   [Camerino] llave ─► puerta del escenario · el guion pide colores de cosas del camerino
  *   [Escenario] cuerdas roja, verde, rosa, amarilla ─► sube el telón ─► gabinete imposible
- *   [Escenario] varita ─► abre el gabinete · barra del taller ─► palanca de la trampilla ─► entrar en el gabinete y desaparecer
+ *   [Escenario] varita ─► abre el gabinete · barra del taller ─► palanca de la trampilla ─► entrar en el gabinete
+ *
+ * Segundo acto (el teatro entero):
+ *   [Foso]   caes por la trampilla, que se cierra. Sacos de contrapeso numerados a distintas alturas ─► 2794 ─► portezuela al patio
+ *   [Foso]   mesa del regidor ─► programa de mano con una butaca marcada (fila C, butaca 9)
+ *   [Patio]  butaca C-9 ─► llave del palco · escalerilla de vuelta al escenario
+ *   [Palco]  tarjeta: «lo que cuelga sobre el escenario» · prismáticos ─► plaquita diminuta en la bambalina: 5318 ─► joyero ─► luz negra
+ *   [Todo]   con la luz negra en la mano aparecen 7 letras numeradas por todo el teatro ─► ESFINGE
+ *   [Foso]   puerta de la calle: ESFINGE ─► fuera
  */
 import * as THREE from '../../js/vendor/three/three.module.js';
 import {
   azar, textura, lienzoMadera, lienzoParquet, lienzoPapel, lienzoAlfombra, lienzoCartel, lienzoProyeccion,
   lienzoFondoCaja, lienzoCaraCaja, lienzoLadrillo, lienzoHormigon, lienzoTablas, lienzoTelon, lienzoPizarra, lienzoCartelSalida, lienzoPosterFinal,
+  lienzoNumerosSuelo, lienzoLetraFila, lienzoNumeroSaco, lienzoLetraUV, lienzoPlaquita, lienzoRotulo, lienzoPrograma,
 } from './texturas.js';
 
 const CODIGO = '4072';
@@ -65,6 +74,33 @@ const PUNTOS = {
 };
 const INICIO = { pos: [0, 1.6, 1.7], mira: [0, 1.45, -3] };
 
+// Segundo acto
+const SUELO = { calle: 0, foso: -3.4, patio: -1.4, palco: 1.4 };
+const CODIGO_CONTRAPESOS = '2794';   // del saco que cuelga más arriba al que cuelga más abajo
+const CODIGO_JOYERO = '5318';        // plaquita de la bambalina
+const PALABRA = 'ESFINGE';
+const CONTRAPESOS = [
+  { n: '2', x: -1.6, z: -4.4, y: -0.95 },
+  { n: '7', x: 5.6, z: -9.4, y: -1.5 },
+  { n: '9', x: 0.3, z: -9.9, y: -2.05 },
+  { n: '4', x: 4.4, z: -4.9, y: -2.6 },
+];
+const FILAS = 'ABCDEF', POR_FILA = 12;
+const BUTACA = { fila: 2, num: 9 };  // fila C, butaca 9
+// Butacas numeradas como las ve el público mirando al escenario: la 1 a la izquierda (x grande)
+const xButaca = (n) => (n <= POR_FILA / 2 ? 6.9 - (n - 1) * 0.6 : 1.1 - (n - 7) * 0.6);
+const zFila = (f) => -13.4 - f * 1.05;
+// Letras de tinta invisible (solo se ven con la luz negra en la mano)
+const LETRAS = [
+  { l: 'E', n: 1, pos: [0.7, 3.185, 1.0], rot: [Math.PI / 2, 0, 0] },        // camerino: techo
+  { l: 'S', n: 2, pos: [8.6, 0.012, -0.8], rot: [-Math.PI / 2, 0, 0] },      // taller: suelo
+  { l: 'F', n: 3, pos: [2.5, 1.3, -8.74], rot: [0, 0, 0] },                  // escenario: espalda del gabinete
+  { l: 'I', n: 4, pos: [5.335, -2.2, -7], rot: [0, -Math.PI / 2, 0] },       // foso: pilar
+  { l: 'N', n: 5, pos: [7.0, 1.14, -16.5], rot: [Math.PI / 2, 0, 0] },       // patio: bajo el palco
+  { l: 'G', n: 6, pos: [6.13, 1.85, -17.6], rot: [0, Math.PI / 2, 0] },      // palco: antepecho
+  { l: 'E', n: 7, pos: [-2.92, 0.6, -5.2], rot: [0, Math.PI / 2, 0] },       // bastidores: salida de artistas
+];
+
 /* ======================================================================
  * Estado 3D compartido
  * ==================================================================== */
@@ -75,7 +111,14 @@ let animando = null;          // desplazamiento de cámara en curso
 const piezas = {};
 const marcadores = {};
 let hover = null;
-let etiqueta, btnBajar, mira, aviso;
+let etiqueta, btnBajar, mira, aviso, fundido, capaUV, capaPrismaticos;
+const grupos = {};            // una por habitación: solo se dibujan las que se ven
+let escenaReal = null;
+let grupoLetras = null;
+let sueloActual = 0;          // altura del suelo donde estás
+let enMano = null;            // 'prismaticos' | 'luzNegra' | null
+let butacaApuntada = null;    // { fila, num } de la última butaca apuntada
+let sombras = 3;              // cuadros en los que hay que recalcular las sombras
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const flag = (k) => !!(ctxSala && ctxSala.api.flag(k));
 
@@ -132,6 +175,9 @@ function materiales() {
   M.techoNegro = new THREE.MeshStandardMaterial({ color: '#060508', roughness: 1, shadowSide: THREE.DoubleSide });
   M.telon = new THREE.MeshStandardMaterial({ map: texRep(lienzoTelon()), roughness: 0.95, side: THREE.DoubleSide });
   M.telon.map.repeat.set(5, 1);
+  M.moqueta = new THREE.MeshStandardMaterial({ color: '#3a0d14', roughness: 1 });
+  M.saco = new THREE.MeshStandardMaterial({ color: '#8a7650', roughness: 1 });
+  M.cuerda = new THREE.MeshStandardMaterial({ color: '#b8a678', roughness: 1 });
 }
 
 function caja(w, h, d, mat, x, y, z, padre) {
@@ -650,14 +696,13 @@ function construirTaller() {
  * ==================================================================== */
 function construirEscenario() {
   sueloTecho(-3, 8, -11, -3, 0, M.tablas, [4, 4]);
-  sueloTecho(-3, 8, -16, -11, -1.4, M.maderaOsc, [2, 2]);
-  sueloTecho(-3, 8, -16, -3, 6, M.techoNegro, [11, 13], true);
+  sueloTecho(-3, 8, -20, -3, 6, M.techoNegro, [11, 17], true);
   const frente = planoUV(11, 1.4, M.maderaOsc, [2, 1.4]); frente.position.set(2.5, -0.7, -11); frente.rotation.y = Math.PI; escena.add(frente);
   const pared = { alto: 6, yBase: -1.4, mat: M.ladrilloOsc, escala: [2.2, 2.2] };
   muro('x', -3, -3, 8, -1, { ...pared, huecos: [{ c: 2.6, w: 1.3, h: 2.3 }] });
-  muro('x', -16, -3, 8, 1, pared);
-  muro('z', -3, -16, -3, 1, pared);
-  muro('z', 8, -16, -3, -1, pared);
+  muro('x', -20, -3, 8, 1, pared);
+  muro('z', -3, -20, -3, 1, pared);
+  muro('z', 8, -20, -3, -1, pared);
 
   // luz de trabajo entre bastidores
   cil(0.005, 0.005, 2.2, M.hierro, 1.5, 4.9, -5.2, escena, 6);
@@ -674,6 +719,9 @@ function construirEscenario() {
   registrar(tg, 'telon', 'Telón');
   piezas.telon = tg;
   caja(11, 0.6, 0.12, M.terciopelo, 2.5, 5.7, -7.6, escena); // bambalina fija
+  // plaquita diminuta en el frente de la bambalina: solo se lee con prismáticos
+  const plaq = plano(0.26, 0.05, new THREE.MeshBasicMaterial({ map: textura(lienzoPlaquita(CODIGO_JOYERO)) }), escena);
+  plaq.position.set(4.4, 5.5, -7.675); plaq.rotation.y = Math.PI;
 
   // tramoya: cuerdas de colores (pared este)
   const tr = new THREE.Group(); escena.add(tr);
@@ -719,7 +767,7 @@ function construirEscenario() {
   rollo.rotation.x = Math.PI / 2; rollo.position.set(6.6, 0.06, -6.6); escena.add(rollo);
 
   // gabinete imposible (en el escenario, tras el telón)
-  const gb = new THREE.Group(); gb.position.set(2.5, 0, -9.6); escena.add(gb);
+  const gb = new THREE.Group(); gb.position.set(2.5, 0, -9.3); gb.rotation.y = Math.PI; escena.add(gb);
   caja(1.2, 0.08, 1.0, M.lacado, 0, 0.04, 0, gb);
   caja(1.2, 0.08, 1.0, M.lacado, 0, 2.2, 0, gb);
   caja(0.06, 2.2, 1.0, M.lacado, -0.6, 1.1, 0, gb);
@@ -746,24 +794,15 @@ function construirEscenario() {
   piezas.candilejas = new THREE.MeshBasicMaterial({ color: '#3a2a10' });
   for (let x = -2.6; x <= 7.6; x += 0.5) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), piezas.candilejas); c.position.set(x, 0.04, -10.92); escena.add(c); }
   const foco = new THREE.SpotLight('#fff0d0', 0, 16, 0.5, 0.5, 1.2);
-  foco.position.set(2.5, 5.7, -6.2); foco.target.position.set(2.5, 0.8, -9.6);
+  foco.position.set(2.5, 5.6, -13.0); foco.target.position.set(2.5, 0.9, -9.3);
   foco.castShadow = true; foco.shadow.mapSize.set(512, 512);
   escena.add(foco, foco.target); piezas.focoEscena = foco;
 
-  // patio de butacas, en penumbra
-  const asiento = new THREE.MeshStandardMaterial({ color: '#4a0c16', roughness: 1 });
-  for (let f = 0; f < 4; f++) {
-    for (let x = -2.4; x <= 7.4; x += 0.62) {
-      const y = -1.4 + f * 0.22, z = -12.2 - f * 0.95;
-      caja(0.5, 0.42, 0.48, asiento, x, y + 0.21, z, escena).castShadow = false;
-      caja(0.5, 0.55, 0.08, asiento, x, y + 0.6, z - 0.24, escena).castShadow = false;
-    }
-  }
 }
 
 function construirCarteles() {
   CARTELES.forEach((c, i) => {
-    const g = new THREE.Group(); g.position.set(...c.pos); g.rotation.y = c.ry; escena.add(g);
+    const g = new THREE.Group(); g.position.set(...c.pos); g.rotation.y = c.ry; grupos[c.sala].add(g);
     caja(0.7, 1.0, 0.03, M.laton, 0, 0, 0, g);
     const lam = plano(0.64, 0.925, new THREE.MeshStandardMaterial({ map: textura(lienzoPosterFinal(c.num, c.dibujo, c.color)), roughness: 0.7, emissive: '#ffffff', emissiveIntensity: 0.4 }), g);
     lam.position.z = 0.017;
@@ -773,9 +812,209 @@ function construirCarteles() {
 }
 
 /* ======================================================================
+ * Habitación 4: el foso, bajo el escenario (x -3..8, z -11..-3, suelo -3.4)
+ * ==================================================================== */
+function construirFoso() {
+  const Y = SUELO.foso, T = -0.03;
+  sueloTecho(-3, 8, -11, -3, Y, M.hormigon, [2, 2]);
+  sueloTecho(-3, 8, -11, -3, T, M.tablas, [4, 4], true);
+  for (let z = -10.2; z <= -3.5; z += 1.35) caja(11, 0.22, 0.16, M.maderaOsc, 2.5, T - 0.11, z, escena).castShadow = false;
+  const pared = { alto: T, yBase: Y, mat: M.ladrilloOsc, escala: [1.6, 1.6] };
+  muro('x', -3, -3, 8, -1, pared);
+  muro('x', -11, -3, 8, 1, pared);
+  muro('z', -3, -11, -3, 1, pared);
+  muro('z', 8, -11, -3, -1, pared);
+  [[-0.5, -7], [5.5, -7]].forEach(([x, z]) => caja(0.32, T - Y, 0.32, M.maderaOsc, x, (Y + T) / 2, z, escena));
+
+  // luces: bombilla de trabajo azulada, lámpara del regidor y piloto rojo sobre la puerta de la calle
+  cil(0.005, 0.005, 0.5, M.hierro, 1, T - 0.25, -6.2, escena, 6);
+  const bomb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), new THREE.MeshBasicMaterial({ color: '#d8e2ff' }));
+  bomb.position.set(1, -0.55, -6.2); escena.add(bomb);
+  const l1 = new THREE.PointLight('#b8c6ff', 22, 14, 1.3); l1.position.set(1, -0.65, -6.2); escena.add(l1);
+  const l1b = new THREE.PointLight('#b8c6ff', 12, 10, 1.4); l1b.position.set(5.5, -0.7, -8.6); escena.add(l1b);
+  const bomb2 = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), bomb.material); bomb2.position.set(5.5, -0.6, -8.6); escena.add(bomb2);
+  const l2 = new THREE.PointLight('#ffc070', 4, 4.5, 1.7); l2.position.set(6.7, -2.1, -3.9); escena.add(l2);
+  const piloto = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), new THREE.MeshBasicMaterial({ color: '#ff5a40' }));
+  piloto.position.set(-2.92, Y + 2.75, -7); escena.add(piloto);
+  const l3 = new THREE.PointLight('#ff5030', 1.6, 3.5, 2); l3.position.set(-2.6, Y + 2.6, -7); escena.add(l3);
+
+  // la trampilla, vista desde abajo, y el colchón donde caes
+  caja(1.04, 0.03, 0.9, M.madera, 2.5, T - 0.02, -9.3, escena);
+  const col = new THREE.Group(); escena.add(col);
+  caja(1.3, 0.22, 1.8, new THREE.MeshStandardMaterial({ color: '#9a917a', roughness: 1 }), 2.5, Y + 0.11, -9.3, col);
+  for (let i = -2; i <= 2; i++) caja(0.04, 0.005, 1.8, new THREE.MeshStandardMaterial({ color: '#5a6a8a', roughness: 1 }), 2.5 + i * 0.25, Y + 0.223, -9.3, col);
+  registrar(col, 'colchon', 'Colchón');
+
+  // sacos de contrapeso numerados, cada uno a una altura
+  CONTRAPESOS.forEach((c) => {
+    const g = new THREE.Group(); escena.add(g);
+    cil(0.012, 0.012, T - (c.y + 0.25), M.cuerda, c.x, (T + c.y + 0.25) / 2, c.z, g, 6);
+    cil(0.17, 0.21, 0.5, M.saco, c.x, c.y, c.z, g, 14);
+    const mat = new THREE.MeshBasicMaterial({ map: textura(lienzoNumeroSaco(c.n)), transparent: true });
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2;
+      const n = plano(0.2, 0.2, mat, g);
+      n.position.set(c.x + Math.sin(a) * 0.195, c.y, c.z + Math.cos(a) * 0.195); n.rotation.y = a;
+    }
+    registrar(g, 'contrapeso', 'Saco de contrapeso');
+  });
+
+  // mesa del regidor
+  const m = new THREE.Group(); m.position.set(6.9, Y, -3.75); escena.add(m);
+  caja(1.0, 0.05, 0.6, M.madera, 0, 0.78, 0, m);
+  [[-0.45, -0.25], [0.45, -0.25], [-0.45, 0.25], [0.45, 0.25]].forEach(([x, z]) => caja(0.05, 0.76, 0.05, M.maderaOsc, x, 0.38, z, m));
+  caja(0.42, 0.06, 0.3, M.blanco, -0.15, 0.835, 0.02, m).rotation.y = 0.15;
+  cil(0.07, 0.09, 0.02, M.laton, 0.32, 0.81, -0.1, m, 14);
+  cil(0.01, 0.01, 0.35, M.laton, 0.32, 0.98, -0.1, m, 6);
+  cil(0.06, 0.16, 0.12, new THREE.MeshStandardMaterial({ color: '#1f6a3a', roughness: 0.5 }), 0.32, 1.15, -0.1, m, 16);
+  registrar(m, 'mesaRegidor', 'Mesa del regidor');
+
+  // portezuela al patio (pared del fondo) y puerta de la calle (pared oeste)
+  const po = new THREE.Group(); escena.add(po);
+  caja(0.9, 1.9, 0.06, M.madera, 6.3, Y + 0.95, -10.97, po);
+  caja(0.14, 0.2, 0.05, M.hierro, 6.85, Y + 1.15, -10.92, po);
+  registrar(po, 'puertaOrquesta', 'Portezuela del foso');
+  const pc = new THREE.Group(); escena.add(pc);
+  caja(0.08, 2.4, 1.3, M.hierro, -2.96, Y + 1.2, -7, pc);
+  for (const s of [-1, 1]) { const c = caja(0.04, 0.04, 1.5, M.hierro, -2.9, Y + 1.15, -7, pc); c.rotation.x = s * 0.75; }
+  caja(0.1, 0.16, 0.46, M.laton, -2.88, Y + 1.15, -7, pc);
+  const rot = plano(1.2, 0.3, new THREE.MeshBasicMaterial({ map: textura(lienzoRotulo('A LA CALLE', '#2a0a08', '#ff9a7a')) }), pc);
+  rot.position.set(-2.95, Y + 2.95, -7); rot.rotation.y = Math.PI / 2;
+  registrar(pc, 'puertaCalle', 'Puerta de la calle');
+}
+
+/* ======================================================================
+ * Habitación 5: el patio de butacas (x -3..8, z -20..-11, suelo -1.4)
+ * ==================================================================== */
+function construirPatio() {
+  const Y = SUELO.patio;
+  sueloTecho(-3, 8, -20, -11, Y, M.moqueta, [2, 2]);
+
+  // escalerilla del patio al escenario (a la derecha mirando al escenario)
+  for (let i = 0; i < 5; i++) {
+    const top = -(i + 1) * 0.2333, z1 = -11 - i * 0.32;
+    caja(1.4, top - Y, 0.32, M.maderaOsc, -2.3, (top + Y) / 2, z1 - 0.16, escena);
+  }
+  caja(0.05, 0.9, 1.8, M.laton, -1.58, -0.25, -11.85, escena).castShadow = false;
+
+  // butacas: dos mallas instanciadas (asiento y respaldo), 6 filas x 12
+  const n = FILAS.length * POR_FILA;
+  const mat = new THREE.MeshStandardMaterial({ color: '#5a0f1a', roughness: 1 });
+  const cojin = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.42, 0.48), mat, n);
+  const respaldo = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.62, 0.08), mat, n);
+  const m4 = new THREE.Matrix4();
+  for (let f = 0; f < FILAS.length; f++) {
+    for (let k = 1; k <= POR_FILA; k++) {
+      const i = f * POR_FILA + k - 1, x = xButaca(k), z = zFila(f);
+      m4.makeTranslation(x, Y + 0.21, z); cojin.setMatrixAt(i, m4);
+      m4.makeTranslation(x, Y + 0.6, z - 0.24); respaldo.setMatrixAt(i, m4);
+    }
+  }
+  cojin.receiveShadow = respaldo.receiveShadow = true;
+  const bg = new THREE.Group(); bg.add(cojin, respaldo); escena.add(bg);
+  registrar(bg, 'butacas', 'Butaca');
+  bg.userData.mallas = []; // sin resaltar todas a la vez
+
+  // letras de fila en los pasillos y números de butaca pintados en el suelo
+  FILAS.split('').forEach((l, f) => {
+    const mt = new THREE.MeshBasicMaterial({ map: textura(lienzoLetraFila(l)) });
+    [[1.36, Math.PI / 2], [3.64, -Math.PI / 2], [-2.16, -Math.PI / 2], [7.16, Math.PI / 2]].forEach(([x, ry]) => {
+      const pl = plano(0.2, 0.2, mt, escena); pl.position.set(x, Y + 0.3, zFila(f)); pl.rotation.y = ry;
+    });
+  });
+  const xs = Array.from({ length: POR_FILA }, (_, i) => xButaca(i + 1));
+  const tira = plano(9.8, 0.3, new THREE.MeshBasicMaterial({ map: textura(lienzoNumerosSuelo(xs, -2.4, 9.8)), transparent: true, depthWrite: false }), escena);
+  tira.rotation.x = -Math.PI / 2; tira.position.set(2.5, Y + 0.012, -12.75);
+
+  // luces de sala, tenues
+  [[0, -16.5], [4.5, -16.5]].forEach(([x, z]) => {
+    const l = new THREE.PointLight('#ffcf9a', 22, 15, 1.3); l.position.set(x, 4.6, z); escena.add(l);
+    const a = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), new THREE.MeshBasicMaterial({ color: '#ffe2b0' })); a.position.set(x, 5.0, z); escena.add(a);
+  });
+
+  // portezuela del foso, en el frente del escenario
+  const pf = new THREE.Group(); escena.add(pf);
+  caja(0.9, 1.2, 0.05, M.madera, 6.3, Y + 0.6, -11.03, pf);
+  caja(0.06, 0.06, 0.04, M.laton, 6.65, Y + 0.6, -11.07, pf);
+  registrar(pf, 'puertaFosoPatio', 'Portezuela del foso');
+
+  // puerta del palco, al fondo (pared este)
+  const pp = new THREE.Group(); escena.add(pp);
+  caja(0.06, 2.2, 1.0, M.madera, 7.96, Y + 1.1, -19.2, pp);
+  caja(0.04, 0.12, 0.08, M.laton, 7.92, Y + 1.0, -18.85, pp);
+  const rot = plano(0.8, 0.2, new THREE.MeshBasicMaterial({ map: textura(lienzoRotulo('PALCO')) }), pp);
+  rot.position.set(7.92, Y + 2.45, -19.2); rot.rotation.y = -Math.PI / 2;
+  registrar(pp, 'puertaPalco', 'Puerta del palco');
+}
+
+/* ======================================================================
+ * Habitación 6: el palco de Valtieri (x 6..8, z -18.5..-14.5, suelo 1.4)
+ * ==================================================================== */
+function construirPalco() {
+  const Y = SUELO.palco;
+  caja(2.0, 0.25, 4.0, M.maderaOsc, 7.0, Y - 0.125, -16.5, escena);
+  const alf = plano(1.9, 3.9, M.terciopelo, escena); alf.rotation.x = -Math.PI / 2; alf.position.set(7.0, Y + 0.005, -16.5);
+  caja(0.12, 0.9, 4.0, M.terciopelo, 6.06, Y + 0.45, -16.5, escena);
+  caja(2.0, 0.9, 0.12, M.terciopelo, 7.0, Y + 0.45, -14.56, escena);
+  caja(0.18, 0.06, 4.1, M.laton, 6.06, Y + 0.92, -16.5, escena);
+  caja(2.1, 0.06, 0.18, M.laton, 7.0, Y + 0.92, -14.56, escena);
+  caja(2.0, 2.6, 0.1, M.terciopelo, 7.0, Y + 1.3, -18.5, escena);
+
+  // sillón
+  const so = new THREE.Group(); so.position.set(7.35, Y, -16.6); so.rotation.y = Math.PI * 0.75; escena.add(so);
+  caja(0.7, 0.42, 0.65, M.terciopelo, 0, 0.21, 0, so);
+  caja(0.7, 0.75, 0.12, M.terciopelo, 0, 0.75, -0.28, so);
+  caja(0.1, 0.25, 0.6, M.terciopelo, -0.35, 0.55, 0, so); caja(0.1, 0.25, 0.6, M.terciopelo, 0.35, 0.55, 0, so);
+  registrar(so, 'sillonPalco', 'Sillón del palco');
+
+  // mesita con el joyero, los prismáticos y una tarjeta
+  caja(0.6, 0.04, 0.6, M.madera, 7.55, Y + 0.7, -15.2, escena);
+  cil(0.03, 0.05, 0.68, M.maderaOsc, 7.55, Y + 0.34, -15.2, escena, 10);
+  const jo = new THREE.Group(); jo.position.set(7.5, Y + 0.78, -15.3); escena.add(jo);
+  caja(0.26, 0.12, 0.18, M.lacado, 0, 0, 0, jo);
+  const tapa = new THREE.Group(); tapa.position.set(0, 0.06, -0.09); jo.add(tapa);
+  caja(0.27, 0.03, 0.19, M.lacado, 0, 0.015, 0.09, tapa);
+  caja(0.05, 0.005, 0.05, new THREE.MeshStandardMaterial({ color: '#f2ece0', roughness: 0.3 }), 0, 0.032, 0.09, tapa);
+  caja(0.06, 0.05, 0.01, M.laton, 0, 0, 0.095, jo);
+  piezas.tapaJoyero = tapa;
+  registrar(jo, 'joyero', 'Joyero');
+  const pr = new THREE.Group(); pr.position.set(7.68, Y + 0.76, -15.05); escena.add(pr);
+  for (const s of [-1, 1]) { const c = cil(0.028, 0.034, 0.1, M.negro, s * 0.035, 0.03, 0, pr, 14); c.rotation.x = Math.PI / 2; }
+  caja(0.04, 0.02, 0.03, M.laton, 0, 0.05, 0, pr);
+  piezas.prismaticos = pr;
+  registrar(pr, 'prismaticos', 'Prismáticos');
+  const ta = new THREE.Group(); escena.add(ta);
+  const tj = plano(0.14, 0.09, new THREE.MeshStandardMaterial({ color: '#f2ead6', roughness: 0.9 }), ta);
+  tj.rotation.x = -Math.PI / 2; tj.position.set(7.38, Y + 0.723, -15.02);
+  registrar(ta, 'tarjetaPalco', 'Tarjeta');
+
+  // lamparita y puerta de bajada
+  const lm = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), new THREE.MeshBasicMaterial({ color: '#ffd9a0' }));
+  lm.position.set(7.92, Y + 2.0, -17.6); escena.add(lm);
+  const l = new THREE.PointLight('#ffc480', 3.5, 5, 1.7); l.position.set(7.7, Y + 2.0, -17.6); escena.add(l);
+  const bp = new THREE.Group(); escena.add(bp);
+  caja(0.06, 2.1, 0.9, M.madera, 7.96, Y + 1.05, -17.95, bp);
+  caja(0.04, 0.1, 0.08, M.laton, 7.92, Y + 1.0, -17.6, bp);
+  registrar(bp, 'bajarPalco', 'Escalera del palco');
+}
+
+/* Letras de tinta invisible repartidas por todo el teatro */
+function construirLetras() {
+  grupoLetras = new THREE.Group(); grupoLetras.visible = false; escenaReal.add(grupoLetras);
+  LETRAS.forEach((d) => {
+    const mt = new THREE.MeshBasicMaterial({ map: textura(lienzoLetraUV(d.l, d.n)), transparent: true, depthWrite: false });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.45), mt);
+    m.position.set(...d.pos); m.rotation.set(...d.rot);
+    m.raycast = () => {};
+    grupoLetras.add(m);
+  });
+}
+
+/* ======================================================================
  * Andar: flechas / WASD, con choques
  * ==================================================================== */
 const ALTURA_OJOS = 1.6, RADIO = 0.32, VELOCIDAD = 1.8, GIRO = 1.9;
+// [x0, x1, z0, z1, altura del suelo donde está (0 si no se indica)]
 const OBSTACULOS = [
   [-4, -3.1, -0.87, 0.87],       // escritorio
   [3.58, 4, -2.42, -0.78],       // estantería
@@ -790,23 +1029,105 @@ const OBSTACULOS = [
   [4.4, 5.1, -2.8, -2.2],        // cajas del taller
   [-2.85, -1.95, -4.1, -3.3],    // cajas entre bastidores
   [7.6, 8, -6.3, -3.7],          // tramoya y palanca
-  [1.9, 3.1, -10.1, -9.1],       // gabinete
+  [1.9, 3.1, -9.8, -8.8],        // gabinete
+  // foso
+  [-0.66, -0.34, -7.16, -6.84, SUELO.foso], [5.34, 5.66, -7.16, -6.84, SUELO.foso], // pilares
+  [6.35, 7.45, -4.1, -3.4, SUELO.foso],      // mesa del regidor
+  [5.4, 5.8, -9.6, -9.2, SUELO.foso], [0.1, 0.5, -10.1, -9.7, SUELO.foso], [4.2, 4.6, -5.1, -4.7, SUELO.foso], // sacos bajos
+  // patio: bloques de butacas, fila a fila
+  ...Array.from({ length: FILAS.length }, (_, f) => [[-2.2, 1.4, zFila(f) - 0.3, zFila(f) + 0.27, SUELO.patio], [3.6, 7.2, zFila(f) - 0.3, zFila(f) + 0.27, SUELO.patio]]).flat(),
+  // palco
+  [7.0, 7.7, -17.0, -16.2, SUELO.palco],     // sillón
+  [7.25, 7.85, -15.5, -14.9, SUELO.palco],   // mesita
 ];
+// Zonas por las que se puede andar, cada una con la altura de su suelo (número o función: escaleras)
 function zonas() {
   const R = RADIO;
   const z = [
-    [-4 + R, 4 - R, -3 + R, 3 - R],                       // camerino
-    [4 + R, 10 - R, -3 + R, 3 - R],                       // taller
-    [-3 + R, 8 - R, flag('telon') ? -11 + R : -7.5 + R, -3 - R], // escenario
+    { r: [-4 + R, 4 - R, -3 + R, 3 - R], y: 0 },                                   // camerino
+    { r: [4 + R, 10 - R, -3 + R, 3 - R], y: 0 },                                   // taller
+    { r: [-3 + R, 8 - R, flag('telon') ? -11 + R : -7.5 + R, -3 - R], y: 0 },      // escenario
+    { r: [-3 + R, 8 - R, -11 + R, -3 - R], y: SUELO.foso },                        // foso
+    { r: [-3 + R, 8 - R, -20 + R, -11 - R], y: SUELO.patio },                      // patio
+    { r: [6 + R, 8 - R, -18.5 + R, -14.5 - R], y: SUELO.palco },                   // palco
+    { r: [-3 + R, -1.6 - R, -12.9, -10.6], y: (x, zz) => Math.max(SUELO.patio, Math.min(0, (zz + 10.95) * (1.4 / 1.65))) }, // escalerilla
   ];
-  if (flag('puertaTaller')) z.push([4 - R - 0.05, 4 + R + 0.05, 0.3 - 0.65 + R, 0.3 + 0.65 - R]);
-  if (flag('puertaEscenario')) z.push([2.6 - 0.65 + R, 2.6 + 0.65 - R, -3 - R - 0.05, -3 + R + 0.05]);
+  if (flag('puertaTaller')) z.push({ r: [4 - R - 0.05, 4 + R + 0.05, 0.3 - 0.65 + R, 0.3 + 0.65 - R], y: 0 });
+  if (flag('puertaEscenario')) z.push({ r: [2.6 - 0.65 + R, 2.6 + 0.65 - R, -3 - R - 0.05, -3 + R + 0.05], y: 0 });
   return z;
 }
 const dentro = (x, z, [a, b, c, d]) => x >= a && x <= b && z >= c && z <= d;
+// Devuelve la altura del suelo en (x, z) si se puede pisar desde donde estás, o null
 function libre(x, z) {
-  return zonas().some((r) => dentro(x, z, r)) &&
-    OBSTACULOS.every(([a, b, c, d]) => x < a - RADIO || x > b + RADIO || z < c - RADIO || z > d + RADIO);
+  let y = null;
+  for (const zn of zonas()) {
+    if (!dentro(x, z, zn.r)) continue;
+    const h = typeof zn.y === 'function' ? zn.y(x, z) : zn.y;
+    const dy = h - sueloActual;
+    if (dy > 0.35 && dy < 1.9) return null;            // algo más alto en medio (p. ej. un escalón)
+    if (Math.abs(dy) <= 0.35 && (y === null || h > y)) y = h;   // si hay varios suelos al alcance, el más alto (escalones)
+  }
+  if (y === null) return null;
+  const ok = OBSTACULOS.every(([a, b, c, d, ny = 0]) => Math.abs(ny - y) > 1 || x < a - RADIO || x > b + RADIO || z < c - RADIO || z > d + RADIO);
+  return ok ? y : null;
+}
+
+/* ---------- Saltos entre habitaciones (puertas, trampilla, escaleras) ---------- */
+function colocar(x, z, suelo, y, p = 0) {
+  puntoActual = 'libre'; animando = null;
+  if (btnBajar) btnBajar.hidden = true;
+  if (marcadores.escalera) marcadores.escalera.visible = true;
+  sueloActual = suelo;
+  camara.position.set(x, suelo + ALTURA_OJOS, z);
+  yaw = y; pitch = p; aplicarCamara();
+  actualizarSalas();
+}
+function teletransportar(x, z, suelo, y, p = -0.05) {
+  fundido.classList.add('activo');
+  setTimeout(() => { colocar(x, z, suelo, y, p); fundido.classList.remove('activo'); }, 320);
+}
+
+/* ---------- Precompilar los shaders de cada combinación de habitaciones ----------
+ * Al ocultar una habitación se ocultan sus luces, y el navegador tiene que compilar de nuevo
+ * los materiales. Se hace todo al cargar (mientras se lee la introducción) para que luego
+ * no haya tirones al cruzar una puerta. */
+async function precalentar() {
+  const combos = [
+    ['camerino'], ['camerino', 'taller'], ['camerino', 'escenario'], ['camerino', 'taller', 'escenario'],
+    ['escenario'], ['escenario', 'patio'], ['camerino', 'escenario', 'patio'], ['foso'],
+  ];
+  for (const c of combos) {
+    for (const k in grupos) grupos[k].visible = c.includes(k);
+    let p = null;
+    try { p = renderer.compileAsync ? renderer.compileAsync(escenaReal, camara) : (renderer.compile(escenaReal, camara), null); } catch (e) { /* sin importancia */ }
+    salasVistas = ''; actualizarSalas();   // vuelve a lo que de verdad se ve
+    if (p) await p.catch(() => {});
+    await new Promise((r) => setTimeout(r, 30));
+  }
+}
+
+/* ---------- Qué habitaciones se dibujan desde donde estás ---------- */
+let salasVistas = '';
+function salaActual() {
+  const p = camara.position;
+  if (sueloActual < -2) return 'foso';
+  if (p.z > -3) return p.x >= 4 ? 'taller' : 'camerino';
+  return p.z < -11 || sueloActual > 1 || sueloActual < -0.5 ? 'patio' : 'escenario';
+}
+function actualizarSalas() {
+  if (!grupos.camerino) return;
+  const s = salaActual();
+  const v = { camerino: false, taller: false, escenario: false, patio: false, foso: false };
+  v[s] = true;
+  if (s === 'camerino') { v.taller = flag('puertaTaller'); v.escenario = flag('puertaEscenario'); }
+  if (s === 'taller') v.camerino = true;
+  if (s === 'escenario') { v.camerino = flag('puertaEscenario'); v.patio = flag('telon'); }
+  if (s === 'patio') v.escenario = true;
+  const clave = Object.keys(v).filter((k) => v[k]).join();
+  if (clave === salasVistas) return;
+  salasVistas = clave;
+  for (const k in v) grupos[k].visible = v[k];
+  sombras = Math.max(sombras, 2);
 }
 
 const teclas = new Set();
@@ -832,9 +1153,12 @@ function andar(dt) {
   let dx = fx * avance - fz * lado, dz = fz * avance + fx * lado;
   const n = Math.hypot(dx, dz); dx *= (VELOCIDAD * dt) / n; dz *= (VELOCIDAD * dt) / n;
   const pos = camara.position;
-  if (libre(pos.x + dx, pos.z)) pos.x += dx;
-  if (libre(pos.x, pos.z + dz)) pos.z += dz;
-  pos.y = ALTURA_OJOS + Math.abs(Math.sin(performance.now() / 170)) * 0.025;
+  let y = libre(pos.x + dx, pos.z);
+  if (y !== null) { pos.x += dx; sueloActual = y; }
+  y = libre(pos.x, pos.z + dz);
+  if (y !== null) { pos.z += dz; sueloActual = y; }
+  pos.y = sueloActual + ALTURA_OJOS + Math.abs(Math.sin(performance.now() / 170)) * 0.025;
+  actualizarSalas();
   pasoT -= dt;
   if (pasoT <= 0) { pasoT = 0.95; ctxSala.api.sonido('pasos'); }
 }
@@ -866,10 +1190,13 @@ function visibleDe(o) {
 function objetivoEn(ndc) {
   raycaster.setFromCamera(ndc, camara);
   raycaster.far = 9;
-  const hits = raycaster.intersectObjects(escena.children, true);
+  const hits = raycaster.intersectObjects(Object.values(grupos).filter((g) => g.visible), true);
   for (const h of hits) {
     if (!visibleDe(h.object)) continue;
-    for (let o = h.object; o; o = o.parent) if (o.userData.hotspot || o.userData.punto) return o;
+    for (let o = h.object; o; o = o.parent) {
+      if (o.userData.hotspot === 'butacas' && h.instanceId != null) butacaApuntada = { fila: Math.floor(h.instanceId / POR_FILA), num: (h.instanceId % POR_FILA) + 1 };
+      if (o.userData.hotspot || o.userData.punto) return o;
+    }
     return null;
   }
   return null;
@@ -897,6 +1224,14 @@ function pintarAviso() {
   const jugando = ctxSala && ctxSala.jugando();
   aviso.hidden = bloqueado || sinBloqueo || !jugando;
   mira.hidden = !bloqueado;
+}
+
+function zoom(signo) {
+  const min = enMano === 'prismaticos' ? 4 : 22;
+  const paso = camara.fov < 20 ? 2 : 4;
+  camara.fov = Math.max(min, Math.min(70, camara.fov + signo * paso));
+  camara.updateProjectionMatrix();
+  capaPrismaticos.hidden = camara.fov >= 20;
 }
 
 function montarControles(canvas) {
@@ -942,8 +1277,7 @@ function montarControles(canvas) {
   canvas.addEventListener('pointerleave', () => { if (!bloqueado) ponerHover(null); });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    camara.fov = Math.max(22, Math.min(70, camara.fov + Math.sign(e.deltaY) * 4));
-    camara.updateProjectionMatrix();
+    zoom(Math.sign(e.deltaY));
   }, { passive: false });
 
   document.addEventListener('pointerlockchange', () => {
@@ -975,6 +1309,9 @@ function montarControles(canvas) {
       }
       return;
     }
+    // + / −: acercar y alejar (con los prismáticos, mucho más)
+    if (/^(Equal|NumpadAdd|BracketRight)$/.test(e.code)) { e.preventDefault(); zoom(-1); return; }
+    if (/^(Minus|NumpadSubtract|Slash)$/.test(e.code)) { e.preventDefault(); zoom(1); return; }
     // E: examinar el objeto que tienes en la mano
     if (e.code === 'KeyE') {
       e.preventDefault();
@@ -993,22 +1330,32 @@ function montarControles(canvas) {
 function montar(ctx) {
   ctxSala = ctx;
   window.SALA.activar3d = ctx.activar; // para pruebas automáticas
-  window.SALA.irA3d = (x, z, y, p = 0) => { camara.position.set(x, ALTURA_OJOS, z); yaw = y; pitch = p; puntoActual = 'libre'; aplicarCamara(); };
+  window.SALA.irA3d = (x, z, y, p = 0, suelo = 0) => colocar(x, z, suelo, y, p);
+  window.SALA.butaca3d = (fila, num) => { butacaApuntada = { fila, num }; ctx.activar('butacas'); };
+  window.SALA.libre3d = (x, z, suelo) => { const s0 = sueloActual; if (suelo != null) sueloActual = suelo; const r = libre(x, z); sueloActual = s0; return r; };
+  window.SALA.pos3d = () => ({ x: +camara.position.x.toFixed(2), y: +camara.position.y.toFixed(2), z: +camara.position.z.toFixed(2), suelo: sueloActual, salas: salasVistas });
   const cont = ctx.contenedor;
+  const dpr = window.devicePixelRatio || 1;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer = new THREE.WebGLRenderer({ antialias: dpr < 1.5, powerPreference: 'high-performance' });
   } catch (e) {
     cont.innerHTML = '<div class="sin-3d"><b>Tu navegador no puede mostrar escenas 3D ahora mismo.</b><br>Prueba a recargar la página, a activar la aceleración por hardware o a usar Chrome, Edge o Firefox actualizados.</div>';
     return;
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // Resolución adaptable: baja sola si el ordenador no llega a ~35 imágenes por segundo
+  const maxEscala = Math.min(dpr, 1.5);
+  let escala = maxEscala;
+  renderer.setPixelRatio(escala);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;     // las sombras solo se recalculan cuando algo se mueve
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
   cont.appendChild(renderer.domElement);
 
   etiqueta = document.createElement('div'); etiqueta.className = 'etiqueta-3d'; cont.appendChild(etiqueta);
+  capaUV = document.createElement('div'); capaUV.className = 'uv-3d'; capaUV.hidden = true; cont.appendChild(capaUV);
+  capaPrismaticos = document.createElement('div'); capaPrismaticos.className = 'prismaticos-3d'; capaPrismaticos.hidden = true; cont.appendChild(capaPrismaticos);
   mira = document.createElement('div'); mira.className = 'mira-3d'; mira.hidden = true; cont.appendChild(mira);
   aviso = document.createElement('div'); aviso.className = 'aviso-3d'; aviso.hidden = true;
   aviso.innerHTML = '<b>Haz clic para mirar con el ratón</b><span>Clic: usar · Flechas o WASD: andar · 1-6: coger objeto · E: examinarlo · Esc: soltar el ratón</span>';
@@ -1021,33 +1368,42 @@ function montar(ctx) {
   btnBajar.textContent = '⬇ Bajar'; btnBajar.hidden = true;
   btnBajar.onclick = () => salirAlSuelo();
   botones.appendChild(btnBajar); cont.appendChild(botones);
+  fundido = document.createElement('div'); fundido.className = 'fundido-3d'; cont.appendChild(fundido);
 
-  escena = new THREE.Scene();
-  escena.background = new THREE.Color('#050307');
-  escena.fog = new THREE.Fog('#050307', 12, 30);
+  escenaReal = new THREE.Scene();
+  escenaReal.background = new THREE.Color('#050307');
+  escenaReal.fog = new THREE.Fog('#050307', 12, 30);
   camara = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 60);
   raycaster = new THREE.Raycaster();
 
   materiales();
-  escena.add(new THREE.HemisphereLight('#6a5a88', '#2a160a', 0.32));
-  construirCamerino();
-  construirTaller();
-  construirEscenario();
+  escenaReal.add(new THREE.HemisphereLight('#6a5a88', '#2a160a', 0.32));
+  // Cada habitación en su grupo: los constructores añaden a «escena», que apunta al grupo en curso
+  for (const k of ['camerino', 'taller', 'escenario', 'patio', 'foso']) { grupos[k] = new THREE.Group(); grupos[k].name = k; escenaReal.add(grupos[k]); }
+  escena = grupos.camerino; construirCamerino();
+  escena = grupos.taller; construirTaller();
+  escena = grupos.escenario; construirEscenario();
+  escena = grupos.patio; construirPatio(); construirPalco();
+  escena = grupos.foso; construirFoso();
   construirCarteles();
+  construirLetras();
 
   // círculo dorado para subir a la escalera
   const anillo = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 40), new THREE.MeshBasicMaterial({ color: '#f0d48f', transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
   anillo.rotation.x = -Math.PI / 2; anillo.position.set(2.85, 0.012, -0.95);
   anillo.userData.punto = 'escalera'; anillo.userData.nombre = 'Subir a la escalera';
-  escena.add(anillo); marcadores.escalera = anillo;
+  grupos.camerino.add(anillo); marcadores.escalera = anillo;
+  escena = escenaReal;
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   piezas.espejo.material.envMap = pmrem.fromScene(escena, 0.02).texture;
   piezas.espejo.material.needsUpdate = true;
+  pmrem.dispose();
 
   camara.position.copy(v3(INICIO.pos));
   ({ yaw, pitch } = anguloHacia(INICIO.pos, INICIO.mira));
   aplicarCamara();
+  actualizarSalas();
 
   const ajustar = () => {
     const w = cont.clientWidth, h = cont.clientHeight;
@@ -1059,14 +1415,32 @@ function montar(ctx) {
   ajustar();
 
   montarControles(renderer.domElement);
+  setTimeout(() => precalentar(), 400);
   const reloj = new THREE.Clock();
-  let tAnterior = 0, cuadro = 0;
+  let tAnterior = 0, cuadro = 0, acum = 0, nCuad = 0, esperaSubir = 0;
   renderer.setAnimationLoop(() => {
     const t = reloj.getElapsedTime();
-    const dt = Math.min(0.05, t - tAnterior); tAnterior = t;
+    const dtReal = t - tAnterior; tAnterior = t;
+    const dt = Math.min(0.05, dtReal);
     const jugando = ctxSala.jugando();
+    cuadro++;
     if (bloqueado && !jugando) document.exitPointerLock();
-    if (++cuadro % 15 === 0) pintarAviso();
+    if (cuadro % 15 === 0) pintarAviso();
+    // Con un panel abierto la escena casi no se ve: se dibuja mucho menos
+    if (!jugando && cuadro > 5 && cuadro % 8 !== 0) return;
+
+    // medir y ajustar la resolución
+    if (jugando && dtReal < 0.5) {
+      acum += dtReal; nCuad++;
+      if (acum >= 1.2) {
+        const ms = (acum / nCuad) * 1000; acum = 0; nCuad = 0;
+        if (esperaSubir > 0) esperaSubir--;
+        if (ms > 28 && escala > 0.55) { escala = Math.max(0.55, Math.round((escala - 0.15) * 100) / 100); renderer.setPixelRatio(escala); ajustar(); esperaSubir = 8; }
+        else if (ms < 19 && escala < maxEscala && !esperaSubir) { escala = Math.min(maxEscala, Math.round((escala + 0.1) * 100) / 100); renderer.setPixelRatio(escala); ajustar(); }
+        window.SALA.rendimiento = { ms: Math.round(ms * 10) / 10, escala, llamadas: renderer.info.render.calls };
+      }
+    }
+
     andar(dt);
     if (animando) {
       const k = Math.min(1, (performance.now() - animando.t0) / animando.dur);
@@ -1077,14 +1451,18 @@ function montar(ctx) {
       aplicarCamara();
       if (k >= 1) animando = null;
     }
-    if (bloqueado && cuadro % 3 === 0) ponerHover(objetivoEn(CENTRO));
+    if (bloqueado && cuadro % 4 === 0) ponerHover(objetivoEn(CENTRO));
+    if (anims.size) sombras = Math.max(sombras, 1);
     animarPiezas(dt);
-    piezas.luzTecho.intensity = 26 + Math.sin(t * 7.3) * 0.6 + Math.sin(t * 13.1) * 0.4;
-    piezas.llamas.forEach((l, i) => { l.scale.y = 1.7 + Math.sin(t * 9 + i * 2) * 0.25; });
-    marcadores.escalera.material.opacity = 0.45 + Math.sin(t * 2.5) * 0.25;
-    if (piezas.bailarina.visible) piezas.bailarina.rotation.y = t * 1.6;
+    if (grupos.camerino.visible) {
+      piezas.luzTecho.intensity = 26 + Math.sin(t * 7.3) * 0.6 + Math.sin(t * 13.1) * 0.4;
+      piezas.llamas.forEach((l, i) => { l.scale.y = 1.7 + Math.sin(t * 9 + i * 2) * 0.25; });
+      marcadores.escalera.material.opacity = 0.45 + Math.sin(t * 2.5) * 0.25;
+      if (piezas.bailarina.visible) piezas.bailarina.rotation.y = t * 1.6;
+    }
     if (!flag('luz')) piezas.emergencia.intensity = 1.4 + Math.sin(t * 3) * 0.4;
-    renderer.render(escena, camara);
+    if (sombras > 0) { renderer.shadowMap.needsUpdate = true; sombras--; }
+    renderer.render(escenaReal, camara);
   });
 }
 
@@ -1121,8 +1499,23 @@ function alRender(api) {
   piezas.puertasGabinete.forEach((p, i) => hacia(p, 'rotation', 'y', f('gabinete') ? (i === 0 ? -1.9 : 1.9) : 0));
   piezas.barraPalanca.visible = f('palancaPuesta');
   hacia(piezas.barraPalanca, 'rotation', 'z', f('trampilla') ? -1.2 : 0);
-  hacia(piezas.trampilla, 'rotation', 'x', f('trampilla') ? 1.4 : 0);
-  piezas.agujero.visible = f('trampilla');
+  const abierta = f('trampilla') && !f('foso');   // al caer, la trampilla se cierra con un muelle
+  hacia(piezas.trampilla, 'rotation', 'x', abierta ? 1.4 : 0);
+  piezas.agujero.visible = abierta;
+  // segundo acto
+  hacia(piezas.tapaJoyero, 'rotation', 'x', f('joyero') ? -1.8 : 0);
+  piezas.prismaticos.visible = !f('prismaticos');
+  const antes = enMano;
+  enMano = api.usando('prismaticos') ? 'prismaticos' : api.usando('luzNegra') ? 'luzNegra' : null;
+  grupoLetras.visible = enMano === 'luzNegra';
+  capaUV.hidden = enMano !== 'luzNegra';
+  if (enMano !== 'prismaticos' && camara.fov < 22) { camara.fov = 22; camara.updateProjectionMatrix(); capaPrismaticos.hidden = true; }
+  if (enMano !== antes && enMano === 'prismaticos') setTimeout(() => api.mensaje('Te llevas los <b>prismáticos</b> a los ojos. Acerca y aleja la vista con la <b>rueda del ratón</b> o con las teclas <b>+</b> y <b>−</b>.'), 0);
+  if (enMano !== antes && enMano === 'luzNegra') setTimeout(() => api.mensaje('Enciendes la <b>luz negra</b>. Todo se tiñe de violeta… Mientras la lleves en la mano verás la tinta invisible. Las puertas y escaleras se pueden usar sin soltarla.'), 0);
+  // Si recargas la página atrapado en el foso, apareces allí
+  if (primerRender && f('foso') && !f('puertaOrquesta') && sueloActual === 0) colocar(2.5, -7.9, SUELO.foso, 1.35, -0.05);
+  sombras = Math.max(sombras, 2);
+  actualizarSalas();
   primerRender = false;
 }
 
@@ -1268,6 +1661,30 @@ const objetos = {
     icono: ico('<path d="M8 40L40 8" stroke="#3a3a40" stroke-width="5" stroke-linecap="round"/><circle cx="8" cy="40" r="4" fill="#3a3a40"/><circle cx="40" cy="8" r="4" fill="#3a3a40"/>'),
   },
 };
+
+Object.assign(objetos, {
+  programa: {
+    nombre: 'Programa de mano',
+    descripcion: 'El programa del estreno de Valtieri, con el plano del patio de butacas.',
+    icono: ico('<rect x="10" y="6" width="28" height="36" rx="2" fill="#efe3c4"/><rect x="14" y="11" width="20" height="5" fill="#7a1420"/><path d="M15 22h18M15 27h18M15 32h18" stroke="#9a2a34" stroke-width="3" stroke-dasharray="3 2"/><text x="26" y="31" font-size="9" fill="#d9a520">★</text>'),
+    vista: () => `<img class="vista" style="max-width:420px;margin:0 auto 1rem;display:block" alt="Programa de mano: plano del patio de butacas con el escenario arriba, filas A a F y butacas 1 a 12. Una estrella marca una butaca." src="${lienzoPrograma(FILAS, POR_FILA, BUTACA).toDataURL()}">`,
+  },
+  llavePalco: {
+    nombre: 'Llave del palco',
+    descripcion: 'Una llave de latón con una borla de terciopelo granate. En la borla, bordado: «Palco».',
+    icono: ico('<circle cx="14" cy="22" r="7" fill="none" stroke="#c9a24e" stroke-width="3.5"/><path d="M21 22h17M33 22v6M38 22v4" stroke="#c9a24e" stroke-width="3.5" stroke-linecap="round"/><path d="M10 29l-3 12h8z" fill="#7a1420"/>'),
+  },
+  prismaticos: {
+    nombre: 'Prismáticos de teatro',
+    descripcion: 'Unos prismáticos de ópera con cachas de nácar. Con ellos en la mano puedes acercar la vista con la rueda del ratón (o con las teclas + y −).',
+    icono: ico('<circle cx="15" cy="28" r="9" fill="#1a1a1e" stroke="#c9a24e" stroke-width="2"/><circle cx="33" cy="28" r="9" fill="#1a1a1e" stroke="#c9a24e" stroke-width="2"/><rect x="20" y="16" width="8" height="8" fill="#c9a24e"/><circle cx="15" cy="28" r="4" fill="#4a6a9a"/><circle cx="33" cy="28" r="4" fill="#4a6a9a"/>'),
+  },
+  luzNegra: {
+    nombre: 'Luz negra',
+    descripcion: 'Una lamparita de cristal casi negro. Encendida da una luz violeta que hace brillar la tinta invisible. Llévala en la mano y recorre el teatro.',
+    icono: ico('<rect x="18" y="26" width="12" height="16" rx="2" fill="#2a2a30"/><path d="M14 26h20l-4-16H18z" fill="#2a1446"/><circle cx="24" cy="18" r="10" fill="#9a5aff" opacity=".35"/>'),
+  },
+});
 
 const imgProyeccion = () => `<img class="vista" alt="Proyección: I corazones, II tréboles, III picas, IV diamantes" src="${lienzoProyeccion().toDataURL()}">`;
 const OSCURO = 'Está demasiado oscuro: solo la lucecita roja de emergencia alumbra el taller.';
@@ -1522,12 +1939,146 @@ const hotspots = {
         return api.mensaje('El Gabinete Imposible: un armario lacado en negro con estrellas doradas. No tiene cerradura… ni pomo.');
       }
       if (!api.flag('trampilla')) return api.mensaje('El gabinete está vacío. El suelo de dentro es una tapa de madera con bisagras, pero está trabada desde abajo.');
-      api.mensaje('Entras en el gabinete y la trampilla se abre bajo tus pies. Caes sobre un colchón viejo, bajo el escenario… y ves una puerta que da a la calle.');
-      api.ganar();
+      if (api.flag('foso')) return api.mensaje('El gabinete está vacío. La trampilla se cerró de golpe con un muelle cuando caíste: por aquí ya no se baja.');
+      api.set('foso');
+      api.sonido('compuerta');
+      teletransportar(2.5, -7.9, SUELO.foso, 1.35, -0.05);
+      api.mensaje('Entras en el gabinete y la trampilla se abre bajo tus pies. Caes sobre un colchón viejo, en el <b>foso</b>, bajo el escenario. Arriba, la trampilla se cierra de golpe con un muelle. Esto no era la salida… todavía.');
     },
   },
   salida: {
     accion: (api) => api.mensaje('La salida de artistas está cerrada con cadenas y tapiada desde fuera. Por aquí no se sale.'),
+  },
+
+  /* ---------- Foso ---------- */
+  colchon: {
+    accion: (api) => api.mensaje('El colchón viejo donde caía Valtieri en cada función. Huele a moho y a serrín. Arriba, la trampilla está cerrada a cal y canto.'),
+  },
+  contrapeso: {
+    accion: (api) => api.mensaje('Un saco de arena de contrapeso con un número pintado en blanco. Cuelga de una cuerda que sube hasta la maquinaria del escenario. Por el foso cuelgan otros sacos, cada uno a una altura distinta.'),
+  },
+  mesaRegidor: {
+    accion: (api) => {
+      if (api.flag('programa')) return api.mensaje('La mesa del regidor: el libro de órdenes, abierto por la última función, y una lámpara de pantalla verde.');
+      api.set('programa');
+      api.anadir('programa');
+      api.mensaje('La mesa del regidor, con su lámpara verde. Entre las páginas del libro de órdenes asoma un <b>programa de mano</b> del estreno, con algo marcado a lápiz.');
+    },
+  },
+  puertaOrquesta: {
+    pasaje: true,
+    accion: (api) => {
+      if (api.flag('puertaOrquesta')) {
+        teletransportar(6.3, -11.7, SUELO.patio, 0, 0.05);
+        return api.mensaje('Subes unos peldaños, te agachas bajo la portezuela… y sales al <b>patio de butacas</b>, frente al escenario.');
+      }
+      api.teclado({
+        titulo: 'Portezuela del foso',
+        texto: '<p class="descripcion centrar">Un cerrojo de cuatro cifras. Atornillada a la puerta, una chapa: <i>«Contrapesos: del que cuelga más arriba al que cuelga más abajo.»</i></p>',
+        correcto: CODIGO_CONTRAPESOS,
+        alAcertar: () => {
+          api.set('puertaOrquesta');
+          api.sonido('puerta');
+          api.mensaje('El cerrojo se abre. Detrás de la portezuela, unos peldaños suben hacia el patio de butacas.');
+        },
+      });
+    },
+  },
+  puertaCalle: {
+    accion: (api) => api.clave({
+      titulo: 'Puerta de la calle',
+      texto: '<p class="descripcion centrar">Una puerta de hierro con cadenas, cerrada con un candado de <b>siete ruedas de letras</b>. Una placa: <i>«Solo sale el artista que conoce la palabra del Gran Final. La escribí donde nadie mira, con una tinta que nadie ve.»</i></p>',
+      correcto: PALABRA,
+      max: 7,
+      placeholder: '7 letras',
+      etiqueta: 'Palabra de siete letras',
+      boton: 'Abrir',
+      error: 'Las ruedas no encajan. El candado sigue cerrado.',
+      exito: '¡El candado se abre!',
+      alAcertar: () => {
+        api.set('calle');
+        api.sonido('puerta');
+        api.mensaje('Las siete ruedas encajan, las cadenas caen y la puerta de hierro se abre a un callejón.');
+        api.ganar();
+      },
+    }),
+  },
+
+  /* ---------- Patio de butacas ---------- */
+  puertaFosoPatio: {
+    pasaje: true,
+    accion: (api) => {
+      if (!api.flag('puertaOrquesta')) return api.mensaje('Una portezuela baja en el frente del escenario, la de los músicos. Está cerrada por dentro.');
+      teletransportar(6.3, -10.3, SUELO.foso, Math.PI, -0.05);
+      api.mensaje('Te agachas, bajas los peldaños y vuelves al foso.');
+    },
+  },
+  butacas: {
+    accion: (api) => {
+      const b = butacaApuntada;
+      if (!b) return api.mensaje('Butacas de terciopelo rojo, numeradas.');
+      const nombre = `fila ${FILAS[b.fila]}, butaca ${b.num}`;
+      if (b.fila === BUTACA.fila && b.num === BUTACA.num) {
+        if (api.flag('llavePalco')) return api.mensaje(`La butaca de la ${nombre}. Ya has mirado bajo su cojín.`);
+        api.set('llavePalco');
+        api.anadir('llavePalco');
+        return api.mensaje(`Levantas el cojín de la ${nombre}… Debajo hay una <b>llave de latón</b> con una borla granate: «Palco».`);
+      }
+      api.mensaje(`Levantas el cojín de la ${nombre}: polvo, un programa arrugado de otra función y nada más.`);
+    },
+  },
+  puertaPalco: {
+    usa: ['llavePalco'],
+    pasaje: true,
+    accion: (api) => {
+      if (!api.flag('palco')) {
+        if (api.usando('llavePalco')) {
+          api.set('palco');
+          api.quitar('llavePalco');
+          api.sonido('abrir');
+          return api.mensaje('La llave de la borla abre la puerta del palco. Detrás, una escalera de caracol sube en penumbra.');
+        }
+        return api.mensaje('Una puerta estrecha con un rótulo dorado: «Palco». Cerrada con llave.');
+      }
+      teletransportar(6.9, -17.8, SUELO.palco, 2.36, -0.12);
+      api.mensaje('Subes la escalera de caracol hasta el <b>palco</b> de Valtieri. Desde aquí se ve todo el escenario.');
+    },
+  },
+
+  /* ---------- Palco ---------- */
+  bajarPalco: {
+    pasaje: true,
+    accion: (api) => { teletransportar(7.3, -19.45, SUELO.patio, Math.PI / 2, -0.05); api.mensaje('Bajas la escalera de caracol y vuelves al patio de butacas.'); },
+  },
+  sillonPalco: {
+    accion: (api) => api.mensaje('Un sillón de terciopelo, gastado en los brazos. En el respaldo hay bordada una inicial: «M.».'),
+  },
+  tarjetaPalco: {
+    accion: (api) => api.abrir('Tarjeta', '<div class="pergamino"><p>Querida mamá:</p><p>Desde tu palco verás lo que el público nunca mira: <b>lo que cuelga sobre el escenario</b>. Te dejo tus prismáticos en la mesa; ahí arriba hay algo escrito solo para ti.</p><p style="text-align:right"><i>— V.</i></p></div>'),
+  },
+  prismaticos: {
+    accion: (api) => {
+      if (api.flag('prismaticos')) return;
+      api.set('prismaticos');
+      api.anadir('prismaticos');
+      api.mensaje('Coges unos <b>prismáticos de teatro</b> con cachas de nácar. Con ellos en la mano puedes acercar mucho la vista (rueda del ratón o teclas + y −).');
+    },
+  },
+  joyero: {
+    accion: (api) => {
+      if (api.flag('joyero')) return api.mensaje('El joyero está abierto y vacío, salvo por un forro de seda morada.');
+      api.teclado({
+        titulo: 'Joyero',
+        texto: '<p class="descripcion centrar">Un joyero lacado con una cerradura de cuatro cifras. En la tapa, una «V» de nácar.</p>',
+        correcto: CODIGO_JOYERO,
+        alAcertar: () => {
+          api.set('joyero');
+          api.anadir('luzNegra');
+          api.sonido('abrir');
+          api.mensaje('El joyero se abre. Dentro, sobre seda morada, hay una lamparita de cristal oscuro: una <b>luz negra</b>. Con ella en la mano verás lo que la tinta invisible esconde.');
+        },
+      });
+    },
   },
 };
 
@@ -1635,8 +2186,48 @@ const etapas = [
     ],
   },
   {
-    id: 'final', hecho: () => false, disponible: (a) => a.flag('gabinete') && a.flag('trampilla'),
+    id: 'foso', hecho: (a) => a.flag('foso'), disponible: (a) => a.flag('gabinete') && a.flag('trampilla'),
     pistas: ['¿Cómo desapareció Valtieri? Haz lo mismo que él.', 'Entra en el gabinete: púlsalo.'],
+  },
+  {
+    id: 'orquesta', hecho: (a) => a.flag('puertaOrquesta'), disponible: (a) => a.flag('foso'),
+    pistas: [
+      'Estás atrapado en el foso. La portezuela del fondo pide cuatro cifras: lee su chapa.',
+      'Por el foso cuelgan sacos de contrapeso con un número pintado. Fíjate en a qué altura cuelga cada uno.',
+      'Del más alto al más bajo: <b>2, 7, 9, 4</b>.',
+    ],
+  },
+  {
+    id: 'programa', hecho: (a) => a.flag('programa'), disponible: (a) => a.flag('foso'),
+    pistas: ['En una esquina del foso hay una mesa con una lámpara verde: la del regidor. Regístrala.'],
+  },
+  {
+    id: 'butaca', hecho: (a) => a.flag('llavePalco'), disponible: (a) => a.flag('programa') && a.flag('puertaOrquesta'),
+    pistas: [
+      'Examina el programa de mano: en el plano del patio hay una butaca marcada con una estrella.',
+      'Las filas llevan su letra en los extremos, junto a los pasillos. Los números de butaca están pintados en el suelo, delante de la fila A. El plano está dibujado mirando al escenario.',
+      'Es la <b>fila C, butaca 9</b>: tercera fila, en el bloque de la derecha si miras al escenario. Haz clic en ella.',
+    ],
+  },
+  {
+    id: 'palco', hecho: (a) => a.flag('palco'), disponible: (a) => a.flag('llavePalco'),
+    pistas: ['La borla dice «Palco». La puerta del palco está al fondo del patio, en la pared de la izquierda si miras al escenario.'],
+  },
+  {
+    id: 'joyero', hecho: (a) => a.flag('joyero'), disponible: (a) => a.flag('palco'),
+    pistas: [
+      'Lee la tarjeta de la mesita del palco: habla de «lo que cuelga sobre el escenario».',
+      'Sobre el escenario cuelga la bambalina, la franja de terciopelo de arriba. En su frente hay una plaquita diminuta. Coge los prismáticos, llévalos en la mano y acerca la vista con la rueda.',
+      'La plaquita dice <b>5318</b>: es la combinación del joyero.',
+    ],
+  },
+  {
+    id: 'final', hecho: () => false, disponible: (a) => a.flag('joyero'),
+    pistas: [
+      'La puerta de la calle, en el foso, pide una palabra «escrita con una tinta que nadie ve». Lleva la luz negra en la mano y recorre el teatro.',
+      'Hay siete letras numeradas: una en el camerino, una en el taller, dos en el escenario y entre bastidores, una en el foso, una en el patio y una en el palco. Mira también techos, suelos y la espalda de las cosas.',
+      'Ordenadas por su número forman <b>ESFINGE</b>. Escríbela en la puerta de la calle del foso.',
+    ],
   },
 ];
 
@@ -1650,24 +2241,25 @@ CARTELES.forEach((c, i) => {
 
 window.SALA = {
   id: 'gabinete',
-  version: 2,
+  version: 3,
   premium: true,
   titulo: 'El Gabinete del Ilusionista',
-  subtitulo: 'Sala premium 3D · 60 minutos · Dificultad muy difícil',
-  duracion: 60 * 60,
-  tresEstrellas: 35 * 60,
+  subtitulo: 'Sala premium 3D · 90 minutos · Dificultad muy difícil',
+  duracion: 90 * 60,
+  tresEstrellas: 50 * 60,
   ambiente: 'gabinete',
   sonidoFinal: 'puerta',
   montar,
   alRender,
+  alReiniciar: () => { if (camara) colocar(INICIO.pos[0], INICIO.pos[2], 0, anguloHacia(INICIO.pos, INICIO.mira).yaw, anguloHacia(INICIO.pos, INICIO.mira).pitch); },
   objetos,
   hotspots,
   etapas,
   intro: `<p>Madrid, 1927. <b>El Gran Valtieri</b> desapareció del escenario al terminar su número más famoso, «El Gabinete Imposible». Nadie ha vuelto a entrar en su camerino… hasta esta noche.</p>
-          <p>La puerta se ha cerrado a tu espalda. El teatro abre en <b>60 minutos</b>. Aquí nada es lo que parece, y no todo está en la misma habitación.</p>
+          <p>La puerta se ha cerrado a tu espalda. Tienes <b>90 minutos</b> antes de que llegue el primer acomodador. Aquí nada es lo que parece, y la salida no está donde crees: el teatro entero es la sala.</p>
           <p><b>Sala en 3D:</b> haz clic en la escena y la cámara seguirá a tu ratón. Anda con las <b>flechas</b> (o WASD), haz clic para usar lo que tengas delante pulsa <b>1-6</b> para coger un objeto del inventario y <b>E</b> para examinarlo. Con <b>Esc</b> sueltas el ratón.</p>`,
   mensajeInicial: 'La puerta del camerino se cierra sola. Huele a polvo de escenario y a cera de vela. Haz clic en la escena para mirar alrededor con el ratón.',
-  textoFinal: '<p>Sales a la calle por la puerta de bajo el escenario. Así desapareció Valtieri: no por arte de magia, sino por una trampilla y un buen ensayo. Detrás de ti, el teatro sigue en silencio.</p>',
+  textoFinal: '<p>Sales al callejón por la puerta de artistas del foso. Así desapareció Valtieri: no por arte de magia, sino por una trampilla, un buen ensayo y una palabra que solo él conocía. ESFINGE: el truco de la cabeza sin cuerpo, el que nunca llegó a estrenar. Detrás de ti, el teatro sigue en silencio.</p>',
 };
 
 Motor.iniciar(window.SALA);

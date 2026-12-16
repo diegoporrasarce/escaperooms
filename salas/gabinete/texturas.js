@@ -262,4 +262,72 @@ const lienzoPosterFinal = (num, dibujo, color) => lienzo(512, 740, (g, w, h) => 
   g.fillStyle = '#d9b66a'; g.font = '22px Georgia'; g.fillText('Teatro Real · 1927', w / 2, h - 50);
 });
 
-export { azar, lienzo, textura, lienzoMadera, lienzoParquet, lienzoPapel, lienzoAlfombra, lienzoCartel, lienzoProyeccion, lienzoFondoCaja, lienzoCaraCaja, lienzoLadrillo, lienzoHormigon, lienzoTablas, lienzoTelon, lienzoPizarra, lienzoCartelSalida, lienzoPosterFinal };
+/* ---------- Segundo acto: foso, patio y palco ---------- */
+// Números de butaca pintados en el suelo (xs: x en metros de cada número, de 1 a 12)
+const lienzoNumerosSuelo = (xs, x0, ancho) => lienzo(2048, 128, (g, w, h) => {
+  g.fillStyle = '#d9b66a'; g.font = 'bold 76px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  xs.forEach((x, i) => g.fillText(String(i + 1), ((x - x0) / ancho) * w, h / 2 + 4));
+});
+const lienzoLetraFila = (l) => lienzo(128, 128, (g, w, h) => {
+  g.fillStyle = '#2a1a0a'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#d9b66a'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12);
+  g.fillStyle = '#f0d48f'; g.font = 'bold 84px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(l, w / 2, h / 2 + 6);
+});
+const lienzoNumeroSaco = (n) => lienzo(128, 128, (g, w, h) => {
+  g.fillStyle = '#efe6cf'; g.font = 'bold 104px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(n, w / 2, h / 2 + 6);
+});
+// Letra de tinta invisible (solo se ve con luz negra)
+const lienzoLetraUV = (l, n) => lienzo(256, 256, (g, w, h) => {
+  g.shadowColor = '#b46bff'; g.shadowBlur = 28;
+  g.fillStyle = '#e8d0ff'; g.font = 'bold 170px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(l, w / 2 - 14, h / 2 + 8);
+  g.font = 'bold 64px Georgia'; g.fillStyle = '#c99bff';
+  g.fillText(String(n), w - 46, h - 44);
+});
+// Plaquita diminuta en el frente de la bambalina
+const lienzoPlaquita = (codigo) => lienzo(512, 96, (g, w, h) => {
+  g.fillStyle = '#1a1208'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#c9a24e'; g.lineWidth = 4; g.strokeRect(3, 3, w - 6, h - 6);
+  g.fillStyle = '#f0d48f'; g.font = 'bold 54px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('V. · ' + codigo.split('').join(' '), w / 2, h / 2 + 3);
+});
+const lienzoRotulo = (texto, fondo = '#1a1208', color = '#f0d48f') => lienzo(512, 128, (g, w, h) => {
+  g.fillStyle = fondo; g.fillRect(0, 0, w, h);
+  g.strokeStyle = color; g.lineWidth = 5; g.strokeRect(6, 6, w - 12, h - 12);
+  g.fillStyle = color; g.font = 'bold 50px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(texto, w / 2, h / 2 + 3);
+});
+// Programa de mano del estreno, con el plano del patio de butacas
+const lienzoPrograma = (filas, porFila, marca) => lienzo(760, 900, (g, w, h) => {
+  g.fillStyle = '#efe3c4'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#7a5a2a'; g.lineWidth = 6; g.strokeRect(14, 14, w - 28, h - 28);
+  g.fillStyle = '#3a2410'; g.textAlign = 'center';
+  g.font = 'italic 30px Georgia'; g.fillText('Teatro Real · Temporada de 1927', w / 2, 70);
+  g.font = 'bold 50px Georgia'; g.fillText('EL GRAN VALTIERI', w / 2, 130);
+  g.font = 'italic 26px Georgia'; g.fillText('Plano del patio de butacas', w / 2, 180);
+  // escenario
+  g.fillStyle = '#7a1420'; g.fillRect(150, 215, w - 300, 56);
+  g.fillStyle = '#efe3c4'; g.font = 'bold 28px Georgia'; g.fillText('ESCENARIO', w / 2, 252);
+  const x0 = 120, paso = 44, hueco = 56, y0 = 330, pasoY = 66;
+  const xDe = (n) => x0 + (n - 1) * paso + (n > porFila / 2 ? hueco : 0);
+  g.font = 'bold 26px Georgia'; g.fillStyle = '#3a2410';
+  for (let n = 1; n <= porFila; n++) g.fillText(String(n), xDe(n) + 17, y0 - 18);
+  filas.split('').forEach((f, i) => {
+    const y = y0 + i * pasoY;
+    g.fillStyle = '#3a2410'; g.font = 'bold 28px Georgia';
+    g.fillText(f, x0 - 40, y + 27); g.fillText(f, xDe(porFila) + 70, y + 27);
+    for (let n = 1; n <= porFila; n++) {
+      g.fillStyle = '#9a2a34'; g.fillRect(xDe(n), y, 34, 36);
+      if (i === marca.fila && n === marca.num) {
+        g.fillStyle = '#d9a520'; g.font = 'bold 44px Georgia'; g.fillText('★', xDe(n) + 17, y + 34);
+      }
+    }
+  });
+  g.fillStyle = '#3a2410'; g.font = 'italic 27px Georgia';
+  g.fillText('★ Para mamá, como siempre. La llave, debajo del cojín.', w / 2, h - 110);
+  g.font = 'italic 24px Georgia'; g.fillText('— V.', w - 110, h - 60);
+});
+
+export { azar, lienzo, textura, lienzoMadera, lienzoParquet, lienzoPapel, lienzoAlfombra, lienzoCartel, lienzoProyeccion, lienzoFondoCaja, lienzoCaraCaja, lienzoLadrillo, lienzoHormigon, lienzoTablas, lienzoTelon, lienzoPizarra, lienzoCartelSalida, lienzoPosterFinal, lienzoNumerosSuelo, lienzoLetraFila, lienzoNumeroSaco, lienzoLetraUV, lienzoPlaquita, lienzoRotulo, lienzoPrograma };
