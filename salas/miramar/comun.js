@@ -95,8 +95,8 @@
   const vistaCarta = () => pergamino(`<p style="text-align:center"><b>Restaurante del Hotel Miramar</b><br><i>Carta · junio de 1931</i></p>
     <table>${CARTA.map(([p, pr], i) => `<tr><td>${i + 1}.</td><td>${p}</td><td style="text-align:right">${pr} pts.</td></tr>`).join('')}</table>`);
 
-  const vistaTelegrama = () => `<div class="pergamino" style="text-align:left;font-family:'Courier New',monospace">
-    <p style="text-align:center"><b>TELÉGRAFOS · TELEGRAMA</b></p>
+  const vistaTelegrama = () => `<div class="pergamino telegrama" style="text-align:left">
+    <p class="cab" style="text-align:center">TELÉGRAFOS · TELEGRAMA</p>
     <p>DESTINATARIO: SR. VIDAL · HOTEL MIRAMAR · HAB. 207</p>
     <p>TEXTO: CONFIRMO PEDIDO STOP<br>${TELEGRAMA} STOP<br>PIDA A LA CARTA STOP</p></div>`;
 
@@ -107,36 +107,99 @@
   const vistaHorario = () => pergamino(`<p style="text-align:center"><b>Compañía del Norte</b><br><i>Salidas de la estación de San Sebastián · días laborables</i></p>
     <table>${HORARIO.map(([h, d]) => `<tr><td><b>${h}</b></td><td>${d}</td></tr>`).join('')}</table>`);
 
-  const vistaBillete = () => `<div class="pergamino" style="text-align:left">
+  const vistaBillete = () => `<div class="pergamino billete" style="text-align:left">
     <p style="text-align:center"><b>COMPAÑÍA DEL NORTE</b><br>Billete de 1.ª clase</p>
     <p>De: <b>San Sebastián</b> · A: <b>Biarritz</b><br>Fecha: 16 de junio de 1931 · Hora: <i>(en blanco)</i></p>
-    <p style="font-family:'Comic Sans MS',cursive">Al salir pararé el reloj de la habitación. Mi tren será el primero que salga después.</p></div>`;
+    <p class="mano">Al salir pararé el reloj de la habitación. Mi tren será el primero que salga después.</p></div>`;
 
-  const vistaPanuelo = () => `<svg viewBox="0 0 520 300" style="width:100%;max-width:520px;display:block;margin:0 auto" role="img" aria-label="Pañuelo bordado con cuatro símbolos y una V en una esquina">
-    <rect x="10" y="10" width="500" height="280" rx="8" fill="#f4efe4"/>
-    <rect x="24" y="24" width="472" height="252" rx="4" fill="none" stroke="#7a1420" stroke-width="3" stroke-dasharray="8 6"/>
-    ${ORDEN_MALETA.map((id, i) => `<g transform="translate(${60 + i * 110} 90) scale(2.2)"><g fill="none" stroke="#7a1420" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${GLIFOS.find((g) => g.id === id).d.replace(/fill="#f3e7c6"/g, 'fill="#7a1420"')}</g></g>`).join('')}
-    <text x="470" y="262" font-family="Georgia" font-style="italic" font-size="30" fill="#7a1420" text-anchor="middle">V</text>
+  const P = window.PINTURA;
+  const MANO = '"Segoe Print", "Bradley Hand", "Lucida Handwriting", cursive';
+  const cache = {};
+  const una = (k, f) => cache[k] || (cache[k] = f());
+
+  // Seda con trama fina, pliegues suaves y dobladillo
+  const sedaURL = () => una('seda', () => P.url(P.lienzo(1040, 600, (g, w, h) => {
+    g.fillStyle = '#efe5d2'; g.fillRect(0, 0, w, h);
+    P.capaRuido(g, 0, 0, w, h, w / 2, h / 2, 3, 'overlay', 0.18);
+    for (let y = 0; y < h; y += 3) { g.fillStyle = 'rgba(120,100,70,.05)'; g.fillRect(0, y, w, 1); }
+    for (let x = 0; x < w; x += 3) { g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(x, 0, 1, h); }
+    [[0.18, 0.12], [0.46, -0.1], [0.7, 0.14], [0.88, -0.08]].forEach(([t, k]) => {
+      const gr = g.createLinearGradient(w * (t - 0.08), 0, w * (t + 0.08), h * 0.15);
+      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.45, k > 0 ? `rgba(255,255,255,${k * 2})` : `rgba(60,40,20,${-k})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    });
+    const v = g.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, w * 0.6); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(80,50,20,.22)');
+    g.fillStyle = v; g.fillRect(0, 0, w, h);
+  }), true));
+
+  const vistaPanuelo = () => `<svg viewBox="0 0 520 300" style="width:100%;max-width:560px;display:block;margin:0 auto;filter:drop-shadow(0 8px 14px rgba(0,0,0,.55))" role="img" aria-label="Pañuelo de seda con cuatro símbolos bordados en granate y una V en una esquina">
+    <defs><filter id="hilo"><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="1" result="r"/><feDisplacementMap in="SourceGraphic" in2="r" scale="1.6"/><feDropShadow dx=".6" dy=".9" stdDeviation=".5" flood-opacity=".45"/></filter></defs>
+    <image href="${sedaURL()}" x="0" y="0" width="520" height="300"/>
+    <rect x="12" y="12" width="496" height="276" fill="none" stroke="#7a1420" stroke-width="2.2" stroke-dasharray="3 2.4" filter="url(#hilo)"/>
+    <rect x="20" y="20" width="480" height="260" fill="none" stroke="#7a1420" stroke-opacity=".5" stroke-width="1" stroke-dasharray="2 3"/>
+    ${ORDEN_MALETA.map((id, i) => `<g transform="translate(${60 + i * 110} 90) scale(2.2)" filter="url(#hilo)"><g fill="none" stroke="#7a1420" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1.6 .5">${GLIFOS.find((g) => g.id === id).d.replace(/fill="#f3e7c6"/g, 'fill="#7a1420"')}</g></g>`).join('')}
+    <text x="466" y="262" font-family="Georgia" font-style="italic" font-size="30" fill="#7a1420" text-anchor="middle" filter="url(#hilo)">V</text>
   </svg>`;
+
+  // Papel arrugado (para el boceto de la papelera)
+  const arrugadoURL = () => una('arrugado', () => P.url(P.lienzo(1040, 560, (g, w, h) => {
+    g.drawImage(P.papelViejo(w, h, { semilla: 41, color: '#ece2c8', manchas: 2, tostado: 0.25 }), 0, 0);
+    const r = P.azar(77);
+    for (let i = 0; i < 46; i++) {
+      const x = r() * w, y = r() * h, an = r() * Math.PI, l = 80 + r() * 260;
+      const x2 = x + Math.cos(an) * l, y2 = y + Math.sin(an) * l;
+      g.strokeStyle = `rgba(90,65,30,${0.08 + r() * 0.12})`; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+      g.strokeStyle = `rgba(255,252,240,${0.2 + r() * 0.3})`; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x + 2, y + 2); g.lineTo(x2 + 2, y2 + 2); g.stroke();
+      g.fillStyle = r() < 0.5 ? 'rgba(80,55,20,.05)' : 'rgba(255,250,235,.08)';
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.lineTo(x2 + (r() - 0.5) * 160, y2 + (r() - 0.5) * 160); g.fill();
+    }
+  }), true));
 
   // Boceto del tabique, visto desde la 208: montaplatos a la izquierda
   const vistaBoceto = () => {
-    let s = '';
+    let p = '';
     for (let k = 1; k <= 6; k++) {
       const x = 150 + (k - 1) * 58;
-      s += `<rect x="${x}" y="70" width="48" height="130" fill="none" stroke="#3a2a1a" stroke-width="2.5"/>`;
-      if (BOCETO[k]) s += `<circle cx="${x + 24}" cy="135" r="17" fill="none" stroke="#9a1a1a" stroke-width="2.5"/><text x="${x + 24}" y="144" text-anchor="middle" font-family="Georgia" font-size="24" fill="#9a1a1a">${BOCETO[k]}</text>`;
+      p += `<rect x="${x}" y="70" width="48" height="130"/>`;
     }
-    return `<svg viewBox="0 0 520 280" style="width:100%;max-width:520px;display:block;margin:0 auto;background:#efe6cf;border-radius:6px" role="img" aria-label="Boceto a lápiz del tabique desde la habitación 208: a la izquierda el montaplatos y luego seis paneles. Contando desde el montaplatos, el cuarto panel lleva un 1, el primero un 2, el sexto un 3 y el tercero un 4.">
-      <text x="260" y="36" text-anchor="middle" font-family="Georgia" font-style="italic" font-size="20" fill="#3a2a1a">El tabique, desde mi lado (208)</text>
-      <rect x="40" y="95" width="90" height="80" fill="none" stroke="#3a2a1a" stroke-width="2.5"/>
-      <path d="M40 95l90 80M130 95l-90 80" stroke="#3a2a1a" stroke-width="1" opacity=".4"/>
-      <text x="85" y="195" text-anchor="middle" font-family="Georgia" font-size="13" fill="#3a2a1a">montaplatos</text>
-      ${s}
-      <path d="M20 215h480" stroke="#3a2a1a" stroke-width="2"/>
-      <text x="260" y="252" text-anchor="middle" font-family="'Comic Sans MS',cursive" font-size="15" fill="#3a2a1a">Pulsar en este orden. El escondite abre del otro lado.</text>
+    let n = '';
+    for (let k = 1; k <= 6; k++) {
+      const x = 150 + (k - 1) * 58;
+      if (BOCETO[k]) n += `<circle cx="${x + 24}" cy="135" r="17"/><text x="${x + 24}" y="144" text-anchor="middle" font-family='${MANO}' font-size="22" fill="#8a2a2a" stroke="none">${BOCETO[k]}</text>`;
+    }
+    return `<svg viewBox="0 0 520 280" style="width:100%;max-width:560px;display:block;margin:0 auto;filter:drop-shadow(0 8px 14px rgba(0,0,0,.55))" role="img" aria-label="Boceto a lápiz del tabique desde la habitación 208: a la izquierda el montaplatos y luego seis paneles. Contando desde el montaplatos, el cuarto panel lleva un 1, el primero un 2, el sexto un 3 y el tercero un 4.">
+      <defs><filter id="lapiz"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" result="r"/><feDisplacementMap in="SourceGraphic" in2="r" scale="2.4"/></filter></defs>
+      <image href="${arrugadoURL()}" x="0" y="0" width="520" height="280"/>
+      <g>
+        <text x="260" y="36" text-anchor="middle" font-family='${MANO}' font-size="18" fill="#3a3a3e" fill-opacity=".85">El tabique, desde mi lado (208)</text>
+        <g fill="none" stroke="#3a3a3e" stroke-opacity=".8" stroke-width="1.8" filter="url(#lapiz)">
+          <rect x="40" y="95" width="90" height="80"/>
+          <path d="M40 95l90 80M130 95l-90 80" stroke-width="1" stroke-opacity=".4"/>
+          ${p}
+          <path d="M20 215h480"/>
+        </g>
+        <text x="85" y="195" text-anchor="middle" font-family='${MANO}' font-size="12" fill="#3a3a3e">montaplatos</text>
+        <g fill="none" stroke="#8a2a2a" stroke-opacity=".85" stroke-width="1.8">${n}</g>
+        <text x="260" y="250" text-anchor="middle" font-family='${MANO}' font-size="14" fill="#3a3a3e">Pulsar en este orden. El escondite abre del otro lado.</text>
+      </g>
     </svg>`;
   };
+
+  // Los documentos se ven en papel envejecido de verdad
+  (function estiloPapel() {
+    const papel = P.url(P.papelViejo(700, 900, { semilla: 5, color: '#ebdfc2', manchas: 3, tostado: 0.4, pliegues: [[0, 0.33, 1, 0.34], [0, 0.66, 1, 0.65]] }), true);
+    const tele = P.url(P.papelViejo(700, 500, { semilla: 9, color: '#e6e4d6', manchas: 1, tostado: 0.25 }), true);
+    const billete = P.url(P.papelViejo(600, 300, { semilla: 12, color: '#d8e0c4', manchas: 1, tostado: 0.3 }), true);
+    const st = document.createElement('style');
+    st.textContent = `
+      #modal .pergamino { background: url(${papel}) center/cover; border-radius: 2px; box-shadow: 0 10px 24px rgba(0,0,0,.55), inset 0 0 30px rgba(110,70,20,.25); transform: rotate(-.35deg); color: #2e2214; }
+      #modal .pergamino.telegrama { background-image: url(${tele}); font-family: "Courier New", Courier, monospace; letter-spacing: .02em; transform: rotate(.4deg); }
+      #modal .pergamino.telegrama .cab { border-bottom: 2px solid #1a2a5a; color: #1a2a5a; font-family: Georgia, serif; font-weight: bold; letter-spacing: .12em; }
+      #modal .pergamino.billete { background-image: url(${billete}); border-left: 3px dashed rgba(60,50,30,.5); max-width: 460px; margin-left: auto; margin-right: auto; }
+      #modal .pergamino .mano, #modal .pergamino.mano { font-family: ${MANO}; color: #1f2a5a; }
+      #modal .pergamino td { border-bottom-color: rgba(46,34,20,.3); }`;
+    document.head.appendChild(st);
+  })();
 
   // Montaplatos compartido: envía un objeto y recibe otro marcando su número
   function montaplatos({ envia, recibe }) {
