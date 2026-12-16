@@ -69,6 +69,20 @@ la caja del revisor → lámpara en Morse `NOCHE` → horario → freno `2240` (
   premium solo a quien las haya comprado (desde un servidor, no como archivos públicos).
 
 
+## Sala cooperativa: Hotel Miramar (`salas/miramar/`)
+
+- 2 jugadores, cada uno en su ordenador, comunicándose por voz. Las dos páginas (`207.html` y `208.html`) no están conectadas: no hace falta servidor. `index.html` explica las reglas y reparte los papeles. Los datos compartidos y las vistas comunes están en `comun.js`.
+- Cada habitación es una sala normal del motor (`miramar-207`, `miramar-208`), con su propio guardado, reloj y pistas.
+- Los objetos pasan por el montaplatos: quien envía ve el número de la etiqueta y quien recibe lo marca en su teclado.
+
+Solución (207 = jugador 1, 208 = jugador 2):
+1. 208: llave del abrigo del perchero → montaplatos → 207 marca 17 → cajón del escritorio → telegrama.
+2. 207: maleta con los símbolos del pañuelo de la 208 → rombo con cruz, triángulo hacia abajo con punto, tres rayas con la del medio corta, zigzag → billete a Biarritz.
+3. 207: paneles del tabique según el boceto de la papelera de la 208, dibujado desde el otro lado (en espejo): de izquierda a derecha, 3.º, 6.º, 1.º, 4.º → bombilla → montaplatos → 208 marca 40 → lámpara → ya se lee la carta del restaurante.
+4. 208: caja fuerte = habitación del contacto del Duque (agenda: llegó el jueves, fuma, tiene perro; registro de la 207) → Sr. Esnaola, 316 → horario de trenes.
+5. 208: puerta = primer tren a Biarritz después de las 10:35 (reloj parado de la 207) → 1105.
+6. 207: puerta = telegrama 3-1 7-1 5-1 6-3 2-3 4-7 sobre la carta de la 208 (plato, letra) → ZAFIRO.
+
 ## Sala premium 3D: El Gabinete del Ilusionista (`salas/gabinete/`)
 
 - 90 min, muy difícil, 3 estrellas por debajo de 50 min. Seis estancias: camerino, taller, escenario, foso, patio de butacas y palco. Cada una es un grupo de Three.js y solo se dibujan las que se ven desde donde estás.

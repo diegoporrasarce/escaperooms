@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hotel Miramar · Sala cooperativa · Cerrojo</title>
+  <link rel="stylesheet" href="../../css/base.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='12' r='7' fill='%23d9b66a'/%3E%3Cpath d='M12 16h8l2 13H10z' fill='%23d9b66a'/%3E%3C/svg%3E">
+  <style>
+    .coop { max-width: 860px; margin: 0 auto; padding: clamp(2rem, 6vw, 4rem) clamp(1rem, 4vw, 2rem); }
+    .coop h1 { font-size: clamp(2rem, 5vw, 3rem); text-align: center; }
+    .coop .sub { text-align: center; color: var(--sutil); margin-top: -.4rem; }
+    .jugadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.2rem; margin: 2rem 0; }
+    .jugador { background: var(--fondo-2); border: 1px solid var(--borde); border-radius: var(--radio); padding: 1.6rem; text-align: center; }
+    .jugador .num { font: 3rem var(--serif); color: var(--oro); line-height: 1; }
+    .jugador p { color: var(--sutil); }
+    .reglas { background: var(--fondo-2); border: 1px solid var(--borde); border-radius: var(--radio); padding: 1.4rem 1.8rem; }
+    .reglas li { margin: .4rem 0; }
+  </style>
+</head>
+<body>
+  <main class="coop">
+    <p><a href="../../index.html#salas">← Todas las salas</a></p>
+    <h1>Hotel Miramar</h1>
+    <p class="sub">Sala cooperativa · 2 jugadores, cada uno en su ordenador · 60 minutos · Dificultad media</p>
+    <p>San Sebastián, 1931. Un ladrón de joyas, <b>el Duque</b>, se ha alojado con nombre falso en dos habitaciones contiguas del Hotel Miramar. Dos detectives entráis a registrarlas… y las puertas se cierran. Cada uno queda encerrado en una habitación, separados por un tabique.</p>
+
+    <div class="jugadores">
+      <div class="jugador">
+        <div class="num">207</div>
+        <h2>Jugador 1</h2>
+        <p>La habitación granate.</p>
+        <a class="btn" href="207.html">Entrar en la 207</a>
+      </div>
+      <div class="jugador">
+        <div class="num">208</div>
+        <h2>Jugador 2</h2>
+        <p>La habitación verde.</p>
+        <a class="btn" href="208.html">Entrar en la 208</a>
+      </div>
+    </div>
+
+    <div class="reglas">
+      <h2>Cómo se juega</h2>
+      <ol>
+        <li>Llamad por teléfono o por videollamada (sin compartir pantalla). Decidid quién es el jugador 1 y quién el 2.</li>
+        <li>Cada uno abre <b>su</b> habitación en su ordenador. Las dos páginas no están conectadas: la conexión sois vosotros.</li>
+        <li>Casi todo lo que encuentres sirve para los candados de tu compañero. Describid lo que veis con todo detalle… y desconfiad de lo obvio.</li>
+        <li>Los objetos se pasan por el <b>montaplatos</b>: quien envía dice el número de la etiqueta y quien recibe lo marca en su lado.</li>
+        <li>Habéis escapado cuando <b>los dos</b> veáis la pantalla final. Si te atascas, cada habitación tiene sus propias pistas.</li>
+      </ol>
+      <p>Funciona mejor en ordenador o tablet. Si jugáis en la misma casa, sentaos de espaldas.</p>
+    </div>
+  </main>
+</body>
+</html>
